@@ -1,0 +1,2319 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+inventario/
+  src/
+    main/
+      java/
+        inventario/
+          modelo/
+            Administrador.java
+            CorteCaja.java
+            DetalleVenta.java
+            LineaVenta.java
+            Movimiento.java
+            Producto.java
+            Recibo.java
+            TipoMovimiento.java
+            VentaResumen.java
+          repositorio/
+            AdminRepository.java
+            BaseDatos.java
+            CorteRepository.java
+            HistorialRepository.java
+            MovimientoRepository.java
+            ProductoRepository.java
+            ReporteCorteRepository.java
+            Sql.java
+            SqliteAdminRepository.java
+            SqliteCorteRepository.java
+            SqliteHistorialRepository.java
+            SqliteMovimientoRepository.java
+            SqliteProductoRepository.java
+            SqliteVentaRepository.java
+            VentaRepository.java
+          seguridad/
+            PasswordHasher.java
+            Pbkdf2Hasher.java
+          servicio/
+            AuthService.java
+            CorteService.java
+            Fechas.java
+            HistorialService.java
+            MovimientoService.java
+            ProductoService.java
+            ReporteCorteService.java
+            VentaService.java
+          vista/
+            DialogosAcceso.java
+            Formulario.java
+            PanelCaja.java
+            PanelCortes.java
+            PanelHistorial.java
+            PanelMovimientos.java
+            PanelProductos.java
+            PanelVentas.java
+            VentanaPrincipal.java
+            Vistas.java
+          App.java
+  pom.xml
+casos-de-uso.pdf
+revi.pdf
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="inventario/src/main/java/inventario/modelo/Administrador.java">
+package inventario.modelo;
+
+public record Administrador(String usuario, String hashClave, String hashRecuperacion) {}
+</file>
+
+<file path="inventario/src/main/java/inventario/modelo/CorteCaja.java">
+package inventario.modelo;
+
+/** Un turno de caja. Dinero en centavos. cierre null = caja todavía abierta. */
+public record CorteCaja(String apertura, String cierre, long fondo, long esperado, long contado) {
+    public boolean abierta() { return cierre == null; }
+    public long diferencia() { return contado - esperado; }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/modelo/DetalleVenta.java">
+package inventario.modelo;
+
+/** Una línea de una venta ya guardada. Dinero en centavos. */
+public record DetalleVenta(String producto, int cantidad, long precio, long costo) {
+    public long subtotal() { return precio * cantidad; }
+    public long ganancia() { return (precio - costo) * cantidad; }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/modelo/LineaVenta.java">
+package inventario.modelo;
+
+public record LineaVenta(Producto producto, int cantidad) {
+    public long subtotal() { return producto.precio() * cantidad; }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/modelo/Movimiento.java">
+package inventario.modelo;
+
+public record Movimiento(String fecha, String producto, String categoria, String codigo,
+                         String tipo, int cantidad, String motivo) {}
+</file>
+
+<file path="inventario/src/main/java/inventario/modelo/Producto.java">
+package inventario.modelo;
+
+/** Dinero en centavos. id = 0 significa producto nuevo. codigo vacío = sin código corto. */
+public record Producto(long id, String nombre, String categoria, long costo, long precio,
+                       int cantidad, int minimo, String codigo) {
+    public boolean stockBajo() { return cantidad <= minimo; }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/modelo/Recibo.java">
+package inventario.modelo;
+
+import java.util.List;
+
+/** Lo que ve el cliente de una venta cobrada: sin costos ni ganancias. */
+public record Recibo(long folio, String metodo, List<LineaVenta> lineas, long total, long cambio) {}
+</file>
+
+<file path="inventario/src/main/java/inventario/modelo/TipoMovimiento.java">
+package inventario.modelo;
+
+public enum TipoMovimiento { ENTRADA, MERMA, AJUSTE }
+</file>
+
+<file path="inventario/src/main/java/inventario/modelo/VentaResumen.java">
+package inventario.modelo;
+
+/** Dinero en centavos. */
+public record VentaResumen(long folio, String fecha, String metodo, String estado, long total, long ganancia) {}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/AdminRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.Administrador;
+import java.util.Optional;
+
+public interface AdminRepository {
+    Optional<Administrador> buscar();
+    void guardar(Administrador admin);
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/BaseDatos.java">
+package inventario.repositorio;
+
+import java.sql.*;
+
+public class BaseDatos {
+    private final String url;
+
+    public BaseDatos(String url) { this.url = url; }
+
+    public Connection conectar() throws SQLException {
+        Connection c = DriverManager.getConnection(url);
+        try (Statement s = c.createStatement()) {
+            s.execute("PRAGMA foreign_keys = ON");  // no permite referencias a datos que no existen
+            s.execute("PRAGMA synchronous = FULL"); // cada venta queda escrita en el disco
+            s.execute("PRAGMA busy_timeout = 3000");
+        } catch (SQLException e) {
+            c.close();
+            throw e;
+        }
+        return c;
+    }
+
+    public void inicializar() throws SQLException {
+        try (Connection c = conectar(); Statement s = c.createStatement()) {
+            s.execute("PRAGMA journal_mode = WAL"); // más resistente a apagones; queda guardado en el archivo
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS administrador (
+                  id INTEGER PRIMARY KEY CHECK (id = 1),
+                  usuario TEXT NOT NULL,
+                  hash_clave TEXT NOT NULL,
+                  hash_recuperacion TEXT NOT NULL)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS categorias (
+                  id INTEGER PRIMARY KEY,
+                  nombre TEXT NOT NULL UNIQUE)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS productos (
+                  id INTEGER PRIMARY KEY,
+                  nombre TEXT NOT NULL,
+                  categoria_id INTEGER NOT NULL REFERENCES categorias(id),
+                  costo INTEGER NOT NULL CHECK (costo >= 0),
+                  precio INTEGER NOT NULL CHECK (precio > 0),
+                  cantidad INTEGER NOT NULL CHECK (cantidad >= 0),
+                  minimo INTEGER NOT NULL DEFAULT 0,
+                  activo INTEGER NOT NULL DEFAULT 1)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS ventas (
+                  id INTEGER PRIMARY KEY,
+                  fecha TEXT NOT NULL,
+                  total INTEGER NOT NULL,
+                  metodo TEXT NOT NULL,
+                  estado TEXT NOT NULL DEFAULT 'COMPLETADA')""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS detalle_ventas (
+                  id INTEGER PRIMARY KEY,
+                  venta_id INTEGER NOT NULL REFERENCES ventas(id),
+                  producto_id INTEGER NOT NULL REFERENCES productos(id),
+                  cantidad INTEGER NOT NULL CHECK (cantidad > 0),
+                  precio INTEGER NOT NULL,
+                  costo INTEGER NOT NULL)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS movimientos (
+                  id INTEGER PRIMARY KEY,
+                  producto_id INTEGER NOT NULL REFERENCES productos(id),
+                  fecha TEXT NOT NULL,
+                  tipo TEXT NOT NULL,
+                  cantidad INTEGER NOT NULL,
+                  motivo TEXT NOT NULL)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS cortes_caja (
+                  id INTEGER PRIMARY KEY,
+                  apertura TEXT NOT NULL,
+                  cierre TEXT,
+                  fondo INTEGER NOT NULL CHECK (fondo >= 0),
+                  esperado INTEGER,
+                  contado INTEGER CHECK (contado >= 0))""");
+            if (!existeColumna(s, "ventas", "corte_id"))
+                s.execute("ALTER TABLE ventas ADD COLUMN corte_id INTEGER REFERENCES cortes_caja(id)");
+            // Bases creadas antes del código corto: se agrega la columna sin perder datos
+            if (!existeColumna(s, "productos", "codigo"))
+                s.execute("ALTER TABLE productos ADD COLUMN codigo TEXT");
+            s.execute("CREATE UNIQUE INDEX IF NOT EXISTS codigo_activo ON productos(codigo) WHERE activo = 1");
+        }
+    }
+
+    private boolean existeColumna(Statement s, String tabla, String columna) throws SQLException {
+        try (ResultSet r = s.executeQuery(
+                "SELECT 1 FROM pragma_table_info('" + tabla + "') WHERE name = '" + columna + "'")) {
+            return r.next();
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/CorteRepository.java">
+package inventario.repositorio;
+
+/** Lo que usa el vendedor: no permite leer cuánto debería haber en caja. */
+public interface CorteRepository {
+    boolean hayAbierta();
+    void abrir(long fondo);
+    void cerrar(long contado);
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/HistorialRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.DetalleVenta;
+import inventario.modelo.VentaResumen;
+import java.time.LocalDate;
+import java.util.List;
+
+public interface HistorialRepository {
+    List<VentaResumen> ventas(LocalDate desde, LocalDate hasta);
+    List<DetalleVenta> detalle(long folio);
+    void anular(long folio, String motivo);
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/MovimientoRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.Movimiento;
+import inventario.modelo.TipoMovimiento;
+import java.time.LocalDate;
+import java.util.List;
+
+public interface MovimientoRepository {
+    List<Movimiento> listar(LocalDate desde, LocalDate hasta);
+    /** En AJUSTE, cantidad es la existencia real contada; en los demás, las unidades que entran o salen. */
+    void registrar(long productoId, TipoMovimiento tipo, int cantidad, String motivo);
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/ProductoRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.Producto;
+import java.util.List;
+
+public interface ProductoRepository {
+    List<Producto> listar();
+    List<Producto> listarInactivos();
+    /** Todas, aunque sus productos estén desactivados. */
+    List<String> categorias();
+    long guardar(Producto p);
+    /** Deshace un producto recién creado: retira sus existencias y lo desactiva. */
+    void deshacerAlta(long id);
+    void desactivar(long id);
+    void reactivar(long id);
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/ReporteCorteRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.CorteCaja;
+import java.util.List;
+
+/** Lo que usa el dueño. */
+public interface ReporteCorteRepository {
+    List<CorteCaja> listar();
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/Sql.java">
+package inventario.repositorio;
+
+import java.sql.*;
+
+/** Utilidad compartida por los repositorios. */
+final class Sql {
+    static int ejecutar(Connection c, String sql, Object... valores) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement(sql)) {
+            for (int i = 0; i < valores.length; i++) p.setObject(i + 1, valores[i]);
+            return p.executeUpdate();
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/SqliteAdminRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.Administrador;
+import java.sql.*;
+import java.util.Optional;
+
+public class SqliteAdminRepository implements AdminRepository {
+    private final BaseDatos bd;
+
+    public SqliteAdminRepository(BaseDatos bd) { this.bd = bd; }
+
+    @Override
+    public Optional<Administrador> buscar() {
+        String sql = "SELECT usuario, hash_clave, hash_recuperacion FROM administrador WHERE id = 1";
+        try (Connection c = bd.conectar(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(sql)) {
+            return r.next()
+                    ? Optional.of(new Administrador(r.getString(1), r.getString(2), r.getString(3)))
+                    : Optional.empty();
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo leer la base de datos", e);
+        }
+    }
+
+    @Override
+    public void guardar(Administrador a) {
+        String sql = "INSERT OR REPLACE INTO administrador VALUES (1, ?, ?, ?)";
+        try (Connection c = bd.conectar(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, a.usuario());
+            p.setString(2, a.hashClave());
+            p.setString(3, a.hashRecuperacion());
+            p.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo guardar en la base de datos", e);
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/SqliteCorteRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.CorteCaja;
+import java.sql.*;
+import java.util.*;
+
+public class SqliteCorteRepository implements CorteRepository, ReporteCorteRepository {
+    private final BaseDatos bd;
+
+    public SqliteCorteRepository(BaseDatos bd) { this.bd = bd; }
+
+    @Override
+    public boolean hayAbierta() {
+        try (Connection c = bd.conectar(); Statement s = c.createStatement();
+             ResultSet r = s.executeQuery("SELECT 1 FROM cortes_caja WHERE cierre IS NULL")) {
+            return r.next();
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo revisar la caja", e);
+        }
+    }
+
+    @Override
+    public void abrir(long fondo) {
+        String sql = "INSERT INTO cortes_caja(apertura, fondo) SELECT datetime('now','localtime'), ? "
+                + "WHERE NOT EXISTS (SELECT 1 FROM cortes_caja WHERE cierre IS NULL)";
+        try (Connection c = bd.conectar()) {
+            if (Sql.ejecutar(c, sql, fondo) == 0) throw new IllegalStateException("La caja ya está abierta");
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo abrir la caja", e);
+        }
+    }
+
+    @Override
+    public void cerrar(long contado) {
+        // El esperado queda fijo al cerrar: fondo + ventas en efectivo no anuladas del turno
+        String sql = """
+            UPDATE cortes_caja SET cierre = datetime('now','localtime'), contado = ?,
+              esperado = fondo + COALESCE((SELECT SUM(total) FROM ventas
+                WHERE corte_id = cortes_caja.id AND metodo = 'Efectivo' AND estado = 'COMPLETADA'), 0)
+            WHERE cierre IS NULL""";
+        try (Connection c = bd.conectar()) {
+            if (Sql.ejecutar(c, sql, contado) == 0) throw new IllegalStateException("La caja no está abierta");
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo cerrar la caja", e);
+        }
+    }
+
+    @Override
+    public List<CorteCaja> listar() {
+        String sql = "SELECT apertura, cierre, fondo, esperado, contado FROM cortes_caja ORDER BY id DESC";
+        try (Connection c = bd.conectar(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(sql)) {
+            List<CorteCaja> lista = new ArrayList<>();
+            while (r.next())
+                lista.add(new CorteCaja(r.getString(1), r.getString(2), r.getLong(3),
+                        r.getLong(4), r.getLong(5)));
+            return lista;
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudieron leer los cortes", e);
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/SqliteHistorialRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.DetalleVenta;
+import inventario.modelo.VentaResumen;
+import java.sql.*;
+import java.time.LocalDate;
+import java.util.*;
+
+public class SqliteHistorialRepository implements HistorialRepository {
+    private final BaseDatos bd;
+
+    public SqliteHistorialRepository(BaseDatos bd) { this.bd = bd; }
+
+    @Override
+    public List<VentaResumen> ventas(LocalDate desde, LocalDate hasta) {
+        String sql = """
+            SELECT v.id, v.fecha, v.metodo, v.estado, v.total, SUM((d.precio - d.costo) * d.cantidad)
+            FROM ventas v JOIN detalle_ventas d ON d.venta_id = v.id
+            WHERE date(v.fecha) BETWEEN ? AND ? GROUP BY v.id ORDER BY v.id DESC""";
+        try (Connection c = bd.conectar(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, desde.toString());
+            p.setString(2, hasta.toString());
+            try (ResultSet r = p.executeQuery()) {
+                List<VentaResumen> lista = new ArrayList<>();
+                while (r.next())
+                    lista.add(new VentaResumen(r.getLong(1), r.getString(2), r.getString(3),
+                            r.getString(4), r.getLong(5), r.getLong(6)));
+                return lista;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo leer el historial", e);
+        }
+    }
+
+    @Override
+    public List<DetalleVenta> detalle(long folio) {
+        String sql = """
+            SELECT p.nombre, d.cantidad, d.precio, d.costo
+            FROM detalle_ventas d JOIN productos p ON p.id = d.producto_id
+            WHERE d.venta_id = ? ORDER BY d.id""";
+        try (Connection c = bd.conectar(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setLong(1, folio);
+            try (ResultSet r = p.executeQuery()) {
+                List<DetalleVenta> lista = new ArrayList<>();
+                while (r.next())
+                    lista.add(new DetalleVenta(r.getString(1), r.getInt(2), r.getLong(3), r.getLong(4)));
+                return lista;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo leer el detalle de la venta", e);
+        }
+    }
+
+    @Override
+    public void anular(long folio, String motivo) {
+        try (Connection c = bd.conectar()) {
+            c.setAutoCommit(false);
+            try {
+                if (Sql.ejecutar(c, "UPDATE ventas SET estado = 'ANULADA' WHERE id = ? AND estado = 'COMPLETADA'",
+                        folio) == 0)
+                    throw new IllegalStateException("Esa venta ya está anulada");
+                Sql.ejecutar(c, "UPDATE productos SET cantidad = cantidad + (SELECT SUM(cantidad) FROM detalle_ventas "
+                        + "WHERE venta_id = ? AND producto_id = productos.id) "
+                        + "WHERE id IN (SELECT producto_id FROM detalle_ventas WHERE venta_id = ?)", folio, folio);
+                Sql.ejecutar(c, "INSERT INTO movimientos(producto_id, fecha, tipo, cantidad, motivo) "
+                        + "SELECT producto_id, datetime('now','localtime'), 'ANULACION', cantidad, ? "
+                        + "FROM detalle_ventas WHERE venta_id = ?", "Folio " + folio + ": " + motivo, folio);
+                c.commit();
+            } catch (SQLException | RuntimeException e) {
+                c.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo anular la venta", e);
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/SqliteMovimientoRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.Movimiento;
+import inventario.modelo.TipoMovimiento;
+import java.sql.*;
+import java.time.LocalDate;
+import java.util.*;
+
+public class SqliteMovimientoRepository implements MovimientoRepository {
+    private final BaseDatos bd;
+
+    public SqliteMovimientoRepository(BaseDatos bd) { this.bd = bd; }
+
+    @Override
+    public List<Movimiento> listar(LocalDate desde, LocalDate hasta) {
+        String sql = """
+            SELECT m.fecha, p.nombre, c.nombre, COALESCE(p.codigo, ''), m.tipo, m.cantidad, m.motivo
+            FROM movimientos m JOIN productos p ON p.id = m.producto_id
+            JOIN categorias c ON c.id = p.categoria_id
+            WHERE date(m.fecha) BETWEEN ? AND ? ORDER BY m.id DESC""";
+        try (Connection c = bd.conectar(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, desde.toString());
+            p.setString(2, hasta.toString());
+            try (ResultSet r = p.executeQuery()) {
+                List<Movimiento> lista = new ArrayList<>();
+                while (r.next())
+                    lista.add(new Movimiento(r.getString(1), r.getString(2), r.getString(3),
+                            r.getString(4), r.getString(5), r.getInt(6), r.getString(7)));
+                return lista;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudieron leer los movimientos", e);
+        }
+    }
+
+    @Override
+    public void registrar(long productoId, TipoMovimiento tipo, int cantidad, String motivo) {
+        try (Connection c = bd.conectar()) {
+            c.setAutoCommit(false);
+            try {
+                int cambio = switch (tipo) {
+                    case ENTRADA -> cantidad;
+                    case MERMA -> -cantidad;
+                    case AJUSTE -> cantidad - existencia(c, productoId);
+                };
+                if (cambio == 0)
+                    throw new IllegalStateException("El conteo coincide con el sistema: no hay nada que ajustar");
+                if (Sql.ejecutar(c, "UPDATE productos SET cantidad = cantidad + ? "
+                        + "WHERE id = ? AND activo = 1 AND cantidad + ? >= 0", cambio, productoId, cambio) == 0)
+                    throw new IllegalStateException("No hay tantas unidades");
+                Sql.ejecutar(c, "INSERT INTO movimientos(producto_id, fecha, tipo, cantidad, motivo) "
+                        + "VALUES (?, datetime('now','localtime'), ?, ?, ?)",
+                        productoId, tipo.name(), cambio, motivo);
+                c.commit();
+            } catch (SQLException | RuntimeException e) {
+                c.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo registrar el movimiento", e);
+        }
+    }
+
+    private int existencia(Connection c, long id) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement("SELECT cantidad FROM productos WHERE id = ?")) {
+            p.setLong(1, id);
+            try (ResultSet r = p.executeQuery()) {
+                r.next();
+                return r.getInt(1);
+            }
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/SqliteProductoRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.Producto;
+import java.sql.*;
+import java.util.*;
+
+public class SqliteProductoRepository implements ProductoRepository {
+    private final BaseDatos bd;
+
+    public SqliteProductoRepository(BaseDatos bd) { this.bd = bd; }
+
+    @Override
+    public List<Producto> listar() { return consultar(true); }
+
+    @Override
+    public List<Producto> listarInactivos() { return consultar(false); }
+
+    private List<Producto> consultar(boolean activos) {
+        String sql = """
+            SELECT p.id, p.nombre, c.nombre, p.costo, p.precio, p.cantidad, p.minimo, COALESCE(p.codigo, '')
+            FROM productos p JOIN categorias c ON c.id = p.categoria_id
+            WHERE p.activo = %d ORDER BY p.nombre""".formatted(activos ? 1 : 0);
+        try (Connection c = bd.conectar(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(sql)) {
+            List<Producto> lista = new ArrayList<>();
+            while (r.next())
+                lista.add(new Producto(r.getLong(1), r.getString(2), r.getString(3),
+                        r.getLong(4), r.getLong(5), r.getInt(6), r.getInt(7), r.getString(8)));
+            return lista;
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudieron leer los productos", e);
+        }
+    }
+
+    @Override
+    public List<String> categorias() {
+        try (Connection c = bd.conectar(); Statement s = c.createStatement();
+             ResultSet r = s.executeQuery("SELECT nombre FROM categorias ORDER BY id")) {
+            List<String> lista = new ArrayList<>();
+            while (r.next()) lista.add(r.getString(1));
+            return lista;
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudieron leer las categorías", e);
+        }
+    }
+
+    @Override
+    public void deshacerAlta(long id) {
+        try (Connection c = bd.conectar()) {
+            c.setAutoCommit(false); // si algo falla, al cerrar no se guarda
+            try (PreparedStatement p = c.prepareStatement("SELECT 1 FROM detalle_ventas WHERE producto_id = ?")) {
+                p.setLong(1, id);
+                try (ResultSet r = p.executeQuery()) {
+                    if (r.next()) throw new IllegalStateException("Ya tiene ventas: use Desactivar");
+                }
+            }
+            ejecutar(c, "INSERT INTO movimientos(producto_id, fecha, tipo, cantidad, motivo) "
+                    + "SELECT id, datetime('now','localtime'), 'AJUSTE', -cantidad, 'Alta deshecha' "
+                    + "FROM productos WHERE id = ? AND cantidad > 0", id);
+            ejecutar(c, "UPDATE productos SET cantidad = 0, activo = 0 WHERE id = ?", id);
+            c.commit();
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo deshacer", e);
+        }
+    }
+
+    @Override
+    public long guardar(Producto p) {
+        try (Connection c = bd.conectar()) {
+            c.setAutoCommit(false); // si algo falla, al cerrar no se guarda
+            ejecutar(c, "INSERT OR IGNORE INTO categorias(nombre) VALUES (?)", p.categoria());
+            String categoria = "(SELECT id FROM categorias WHERE nombre = ?)";
+            if (p.id() != 0) {
+                ejecutar(c, "UPDATE productos SET nombre=?, categoria_id=" + categoria
+                        + ", costo=?, precio=?, minimo=?, codigo=NULLIF(?, '') WHERE id=?",
+                        p.nombre(), p.categoria(), p.costo(), p.precio(), p.minimo(), p.codigo(), p.id());
+                c.commit();
+                return p.id();
+            }
+            ejecutar(c, "INSERT INTO productos(nombre, categoria_id, costo, precio, cantidad, minimo, codigo) VALUES (?,"
+                    + categoria + ",?,?,?,?,NULLIF(?, ''))",
+                    p.nombre(), p.categoria(), p.costo(), p.precio(), p.cantidad(), p.minimo(), p.codigo());
+            try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT last_insert_rowid()")) {
+                r.next();
+                long id = r.getLong(1);
+                if (p.cantidad() > 0)
+                    ejecutar(c, "INSERT INTO movimientos(producto_id, fecha, tipo, cantidad, motivo) "
+                        + "VALUES (?, datetime('now','localtime'), 'ENTRADA', ?, 'Stock inicial')", id, p.cantidad());
+                c.commit();
+                return id;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo guardar el producto", e);
+        }
+    }
+
+    @Override
+    public void desactivar(long id) { cambiarEstado(id, 0); }
+
+    @Override
+    public void reactivar(long id) { cambiarEstado(id, 1); }
+
+    private void cambiarEstado(long id, int activo) {
+        try (Connection c = bd.conectar()) {
+            ejecutar(c, "UPDATE productos SET activo = ? WHERE id = ?", activo, id);
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo cambiar el estado del producto", e);
+        }
+    }
+
+    private void ejecutar(Connection c, String sql, Object... valores) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement(sql)) {
+            for (int i = 0; i < valores.length; i++) p.setObject(i + 1, valores[i]);
+            p.executeUpdate();
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/SqliteVentaRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.LineaVenta;
+import java.sql.*;
+import java.util.List;
+
+public class SqliteVentaRepository implements VentaRepository {
+    private final BaseDatos bd;
+
+    public SqliteVentaRepository(BaseDatos bd) { this.bd = bd; }
+
+    @Override
+    public long registrar(List<LineaVenta> lineas, String metodo) {
+        try (Connection c = bd.conectar()) {
+            c.setAutoCommit(false); // transacción: todo o nada
+            try {
+                long total = lineas.stream().mapToLong(LineaVenta::subtotal).sum();
+                long corte = cajaAbierta(c);
+                ejecutar(c, "INSERT INTO ventas(fecha, total, metodo, corte_id) "
+                        + "VALUES (datetime('now','localtime'), ?, ?, ?)", total, metodo, corte);
+                long folio = ultimoId(c);
+                for (LineaVenta l : lineas) {
+                    long id = l.producto().id();
+                    int cambiados = ejecutar(c, "UPDATE productos SET cantidad = cantidad - ? "
+                            + "WHERE id = ? AND activo = 1 AND precio = ? AND cantidad >= ?",
+                            l.cantidad(), id, l.producto().precio(), l.cantidad());
+                    if (cambiados == 0)
+                        throw new IllegalStateException(l.producto().nombre()
+                                + ": cambió el precio o las existencias. Quítelo y agréguelo de nuevo");
+                    ejecutar(c, "INSERT INTO detalle_ventas(venta_id, producto_id, cantidad, precio, costo) "
+                            + "SELECT ?, id, ?, precio, costo FROM productos WHERE id = ?",
+                            folio, l.cantidad(), id);
+                    ejecutar(c, "INSERT INTO movimientos(producto_id, fecha, tipo, cantidad, motivo) "
+                            + "VALUES (?, datetime('now','localtime'), 'VENTA', ?, ?)",
+                            id, -l.cantidad(), "Folio " + folio);
+                }
+                c.commit();
+                return folio;
+            } catch (SQLException | RuntimeException e) {
+                c.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("No se pudo registrar la venta", e);
+        }
+    }
+
+    private long cajaAbierta(Connection c) throws SQLException {
+        try (Statement s = c.createStatement();
+             ResultSet r = s.executeQuery("SELECT id FROM cortes_caja WHERE cierre IS NULL")) {
+            if (!r.next()) throw new IllegalStateException("Primero abra la caja");
+            return r.getLong(1);
+        }
+    }
+
+    private long ultimoId(Connection c) throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT last_insert_rowid()")) {
+            r.next();
+            return r.getLong(1);
+        }
+    }
+
+    private int ejecutar(Connection c, String sql, Object... valores) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement(sql)) {
+            for (int i = 0; i < valores.length; i++) p.setObject(i + 1, valores[i]);
+            return p.executeUpdate();
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/repositorio/VentaRepository.java">
+package inventario.repositorio;
+
+import inventario.modelo.LineaVenta;
+import java.util.List;
+
+public interface VentaRepository {
+    /** Guarda la venta completa o nada. Devuelve el folio. */
+    long registrar(List<LineaVenta> lineas, String metodo);
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/seguridad/PasswordHasher.java">
+package inventario.seguridad;
+
+public interface PasswordHasher {
+    String cifrar(char[] clave);
+    boolean coincide(char[] clave, String guardado);
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/seguridad/Pbkdf2Hasher.java">
+package inventario.seguridad;
+
+import java.security.*;
+import java.util.Base64;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+
+public class Pbkdf2Hasher implements PasswordHasher {
+    private static final int VUELTAS = 210_000;
+
+    @Override
+    public String cifrar(char[] clave) {
+        byte[] sal = new byte[16];
+        new SecureRandom().nextBytes(sal);
+        Base64.Encoder b = Base64.getEncoder();
+        return b.encodeToString(sal) + ":" + b.encodeToString(derivar(clave, sal));
+    }
+
+    @Override
+    public boolean coincide(char[] clave, String guardado) {
+        String[] p = guardado.split(":");
+        Base64.Decoder b = Base64.getDecoder();
+        return MessageDigest.isEqual(b.decode(p[1]), derivar(clave, b.decode(p[0])));
+    }
+
+    private byte[] derivar(char[] clave, byte[] sal) {
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    .generateSecret(new PBEKeySpec(clave, sal, VUELTAS, 256)).getEncoded();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/servicio/AuthService.java">
+package inventario.servicio;
+
+import inventario.modelo.Administrador;
+import inventario.repositorio.AdminRepository;
+import inventario.seguridad.PasswordHasher;
+import java.security.SecureRandom;
+
+/** Reglas de acceso. No sabe nada de pantallas ni de SQL. */
+public class AuthService {
+    private static final int MAX_INTENTOS = 5;
+    private static final long ESPERA_MS = 30_000;
+    private static final String LETRAS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sin 0/O ni 1/I/L
+
+    private final AdminRepository repo;
+    private final PasswordHasher hasher;
+    private int fallos;
+    private long bloqueadoHasta;
+
+    public AuthService(AdminRepository repo, PasswordHasher hasher) {
+        this.repo = repo;
+        this.hasher = hasher;
+    }
+
+    public boolean hayAdministrador() { return repo.buscar().isPresent(); }
+
+    /** Crea la cuenta y devuelve el código de recuperación. */
+    public String crear(String usuario, char[] clave, char[] repetida) {
+        if (hayAdministrador()) throw new IllegalStateException("La cuenta ya existe");
+        if (usuario.isBlank()) throw new IllegalArgumentException("Escriba un usuario");
+        validar(clave, repetida);
+        return guardar(usuario.trim(), clave);
+    }
+
+    public boolean ingresar(String usuario, char[] clave) {
+        revisarBloqueo();
+        boolean ok = repo.buscar()
+                .map(a -> a.usuario().equalsIgnoreCase(usuario.trim()) && hasher.coincide(clave, a.hashClave()))
+                .orElse(false);
+        contar(ok);
+        return ok;
+    }
+
+    /** Cambia la contraseña y entrega un código nuevo. */
+    public String recuperar(String codigo, char[] nueva, char[] repetida) {
+        revisarBloqueo();
+        validar(nueva, repetida);
+        Administrador a = repo.buscar().orElseThrow();
+        char[] limpio = codigo.replaceAll("[\\s-]", "").toUpperCase().toCharArray();
+        boolean ok = hasher.coincide(limpio, a.hashRecuperacion());
+        contar(ok);
+        if (!ok) throw new IllegalArgumentException("Código incorrecto");
+        return guardar(a.usuario(), nueva);
+    }
+
+    private String guardar(String usuario, char[] clave) {
+        SecureRandom azar = new SecureRandom();
+        StringBuilder codigo = new StringBuilder();
+        for (int i = 0; i < 12; i++) codigo.append(LETRAS.charAt(azar.nextInt(LETRAS.length())));
+        repo.guardar(new Administrador(usuario, hasher.cifrar(clave),
+                hasher.cifrar(codigo.toString().toCharArray())));
+        return codigo.toString();
+    }
+
+    private void validar(char[] clave, char[] repetida) {
+        if (clave.length < 6) throw new IllegalArgumentException("La contraseña debe tener 6 caracteres o más");
+        if (!java.util.Arrays.equals(clave, repetida))
+            throw new IllegalArgumentException("Las contraseñas no coinciden");
+    }
+
+    private void revisarBloqueo() {
+        long resta = bloqueadoHasta - System.currentTimeMillis();
+        if (resta > 0)
+            throw new IllegalStateException("Demasiados intentos. Espere " + ((resta + 999) / 1000) + " segundos");
+    }
+
+    private void contar(boolean ok) {
+        fallos = ok ? 0 : fallos + 1;
+        if (fallos >= MAX_INTENTOS) {
+            bloqueadoHasta = System.currentTimeMillis() + ESPERA_MS;
+            fallos = 0;
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/servicio/CorteService.java">
+package inventario.servicio;
+
+import inventario.repositorio.CorteRepository;
+
+public class CorteService {
+    private final CorteRepository repo;
+
+    public CorteService(CorteRepository repo) { this.repo = repo; }
+
+    public boolean hayAbierta() { return repo.hayAbierta(); }
+
+    public void abrir(long fondo) { repo.abrir(fondo); }
+
+    public void cerrar(long contado) { repo.cerrar(contado); }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/servicio/Fechas.java">
+package inventario.servicio;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+
+public final class Fechas {
+    public static LocalDate leer(String texto) {
+        try {
+            return LocalDate.parse(texto.trim());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Fecha: use el formato 2026-12-31");
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/servicio/HistorialService.java">
+package inventario.servicio;
+
+import inventario.modelo.DetalleVenta;
+import inventario.modelo.VentaResumen;
+import inventario.repositorio.HistorialRepository;
+import java.time.LocalDate;
+import java.util.*;
+
+public class HistorialService {
+    private final HistorialRepository repo;
+
+    public HistorialService(HistorialRepository repo) { this.repo = repo; }
+
+    public List<VentaResumen> ventas(LocalDate desde, LocalDate hasta) { return repo.ventas(desde, hasta); }
+
+    public List<DetalleVenta> detalle(long folio) { return repo.detalle(folio); }
+
+    /** Total vendido por método de pago, sin contar anuladas. */
+    public Map<String, Long> porMetodo(List<VentaResumen> ventas) {
+        Map<String, Long> totales = new LinkedHashMap<>();
+        for (String m : new String[]{"Efectivo", "Transferencia", "Tarjeta"}) totales.put(m, 0L);
+        for (VentaResumen v : ventas)
+            if (v.estado().equals("COMPLETADA")) totales.merge(v.metodo(), v.total(), Long::sum);
+        return totales;
+    }
+
+    public long ganancia(List<VentaResumen> ventas) {
+        return ventas.stream().filter(v -> v.estado().equals("COMPLETADA"))
+                .mapToLong(VentaResumen::ganancia).sum();
+    }
+
+    public void anular(long folio, String motivo) {
+        if (motivo == null || motivo.isBlank()) throw new IllegalArgumentException("Escriba el motivo");
+        repo.anular(folio, motivo.trim());
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/servicio/MovimientoService.java">
+package inventario.servicio;
+
+import inventario.modelo.Movimiento;
+import inventario.modelo.TipoMovimiento;
+import inventario.repositorio.MovimientoRepository;
+import java.time.LocalDate;
+import java.util.List;
+
+public class MovimientoService {
+    private final MovimientoRepository repo;
+
+    public MovimientoService(MovimientoRepository repo) { this.repo = repo; }
+
+    /** Filtra por nombre, categoría o código (también de productos desactivados). tipo null = todos. */
+    public List<Movimiento> listar(LocalDate desde, LocalDate hasta, String texto, String tipo) {
+        String t = ProductoService.simple(texto);
+        return repo.listar(desde, hasta).stream()
+                .filter(m -> tipo == null || m.tipo().equals(tipo))
+                .filter(m -> ProductoService.simple(m.producto()).contains(t)
+                        || ProductoService.simple(m.categoria()).contains(t) || m.codigo().startsWith(t))
+                .toList();
+    }
+
+    public void registrar(long productoId, TipoMovimiento tipo, int cantidad, String motivo) {
+        if (cantidad <= 0 && tipo != TipoMovimiento.AJUSTE)
+            throw new IllegalArgumentException("La cantidad debe ser mayor que cero");
+        if (motivo.isBlank()) throw new IllegalArgumentException("Escriba el motivo");
+        repo.registrar(productoId, tipo, cantidad, motivo.trim());
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/servicio/ProductoService.java">
+package inventario.servicio;
+
+import inventario.modelo.Producto;
+import inventario.repositorio.ProductoRepository;
+import java.math.BigDecimal;
+import java.text.Normalizer;
+import java.util.Comparator;
+import java.util.List;
+
+public class ProductoService {
+    private final ProductoRepository repo;
+
+    public ProductoService(ProductoRepository repo) { this.repo = repo; }
+
+    /** Busca por nombre, categoría o código; el código exacto aparece primero. */
+    public List<Producto> buscar(String texto) { return filtrar(repo.listar(), texto); }
+
+    public List<Producto> buscarInactivos(String texto) { return filtrar(repo.listarInactivos(), texto); }
+
+    private List<Producto> filtrar(List<Producto> lista, String texto) {
+        String t = simple(texto);
+        return lista.stream()
+                .filter(p -> simple(p.nombre()).contains(t) || simple(p.categoria()).contains(t)
+                        || p.codigo().startsWith(t))
+                .sorted(Comparator.comparing((Producto p) -> !p.codigo().equals(t)))
+                .toList();
+    }
+
+    public List<String> categorias() {
+        return repo.listar().stream().map(Producto::categoria).distinct().sorted().toList();
+    }
+
+    public long guardar(Producto p) {
+        if (p.nombre().isBlank()) throw new IllegalArgumentException("Falta el nombre");
+        if (p.categoria().isBlank()) throw new IllegalArgumentException("Falta la categoría");
+        if (p.precio() <= 0) throw new IllegalArgumentException("El precio debe ser mayor que cero");
+        String codigo = p.codigo().trim();
+        if (!codigo.isEmpty() && !codigo.matches("\\d{3,4}"))
+            throw new IllegalArgumentException("El código debe tener 3 o 4 números");
+        revisarRepetido(p.id(), p.nombre(), codigo);
+        // Reutiliza la categoría existente aunque se escriba distinto
+        String categoria = repo.categorias().stream().filter(c -> simple(c).equals(simple(p.categoria())))
+                .findFirst().orElse(limpio(p.categoria()));
+        return repo.guardar(new Producto(p.id(), limpio(p.nombre()), categoria,
+                p.costo(), p.precio(), p.cantidad(), p.minimo(), codigo));
+    }
+
+    public void quitar(long id) { repo.desactivar(id); }
+
+    public void deshacerAlta(long id) { repo.deshacerAlta(id); }
+
+    public void reactivar(Producto p) {
+        revisarRepetido(p.id(), p.nombre(), p.codigo());
+        repo.reactivar(p.id());
+    }
+
+    private void revisarRepetido(long id, String nombre, String codigo) {
+        for (Producto o : repo.listar()) {
+            if (o.id() == id) continue;
+            if (simple(o.nombre()).equals(simple(nombre)))
+                throw new IllegalArgumentException("Ya existe un producto con ese nombre");
+            if (!codigo.isEmpty() && o.codigo().equals(codigo))
+                throw new IllegalArgumentException("El código " + codigo + " ya es de " + o.nombre());
+        }
+    }
+
+    /** Acepta 2.5 o 2,50 (sin separador de miles). */
+    public static long centavos(String texto, String campo) {
+        String t = texto.trim().replace(',', '.');
+        if (!t.matches("\\d{1,9}(\\.\\d{1,2})?"))
+            throw new IllegalArgumentException(campo + ": escriba un número como 12,50");
+        return new BigDecimal(t).movePointRight(2).longValueExact();
+    }
+
+    public static int entero(String texto, String campo) {
+        if (!texto.trim().matches("\\d{1,7}"))
+            throw new IllegalArgumentException(campo + ": escriba un número entero");
+        return Integer.parseInt(texto.trim());
+    }
+
+    private static String limpio(String s) { return s.trim().replaceAll("\\s+", " "); }
+
+    static String simple(String s) {
+        return Normalizer.normalize(limpio(s), Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase();
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/servicio/ReporteCorteService.java">
+package inventario.servicio;
+
+import inventario.modelo.CorteCaja;
+import inventario.repositorio.ReporteCorteRepository;
+import java.util.List;
+
+public class ReporteCorteService {
+    private final ReporteCorteRepository repo;
+
+    public ReporteCorteService(ReporteCorteRepository repo) { this.repo = repo; }
+
+    public List<CorteCaja> listar() { return repo.listar(); }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/servicio/VentaService.java">
+package inventario.servicio;
+
+import inventario.modelo.LineaVenta;
+import inventario.modelo.Producto;
+import inventario.repositorio.VentaRepository;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Reglas de venta. */
+public class VentaService {
+    private final VentaRepository repo;
+
+    public VentaService(VentaRepository repo) { this.repo = repo; }
+
+    /** Agrega al carrito; si el producto ya está, suma la cantidad. */
+    public void agregar(List<LineaVenta> carrito, Producto p, int cantidad) {
+        if (cantidad <= 0) throw new IllegalArgumentException("La cantidad debe ser mayor que cero");
+        int posicion = -1, total = cantidad;
+        for (int i = 0; i < carrito.size(); i++)
+            if (carrito.get(i).producto().id() == p.id()) {
+                posicion = i;
+                total += carrito.get(i).cantidad();
+            }
+        if (total > p.cantidad())
+            throw new IllegalArgumentException("Solo quedan " + p.cantidad() + " de " + p.nombre());
+        LineaVenta linea = new LineaVenta(p, total);
+        if (posicion < 0) carrito.add(linea);
+        else carrito.set(posicion, linea);
+    }
+
+    public void sumarUno(List<LineaVenta> carrito, int posicion) {
+        agregar(carrito, carrito.get(posicion).producto(), 1);
+    }
+
+    /** No baja de 1: para eliminar la línea está "Quitar línea". */
+    public void restarUno(List<LineaVenta> carrito, int posicion) {
+        LineaVenta l = carrito.get(posicion);
+        if (l.cantidad() == 1) throw new IllegalArgumentException("Para eliminarlo use Quitar línea");
+        carrito.set(posicion, new LineaVenta(l.producto(), l.cantidad() - 1));
+    }
+
+    /** Pone el carrito al día con precios y existencias actuales. Devuelve lo que cambió. */
+    public List<String> actualizar(List<LineaVenta> carrito, List<Producto> vigentes) {
+        List<String> avisos = new ArrayList<>();
+        for (int i = carrito.size() - 1; i >= 0; i--) {
+            LineaVenta l = carrito.get(i);
+            Producto p = vigentes.stream().filter(x -> x.id() == l.producto().id()).findFirst().orElse(null);
+            if (p == null || p.cantidad() == 0) {
+                carrito.remove(i);
+                avisos.add(l.producto().nombre() + ": ya no está disponible");
+                continue;
+            }
+            int cantidad = Math.min(l.cantidad(), p.cantidad());
+            if (cantidad < l.cantidad()) avisos.add(p.nombre() + ": solo quedan " + cantidad);
+            if (p.precio() != l.producto().precio()) avisos.add(p.nombre() + ": cambió el precio");
+            carrito.set(i, new LineaVenta(p, cantidad));
+        }
+        return avisos;
+    }
+
+    public long total(List<LineaVenta> carrito) {
+        return carrito.stream().mapToLong(LineaVenta::subtotal).sum();
+    }
+
+    public long cambio(long total, long recibido) {
+        if (recibido < total) throw new IllegalArgumentException("El efectivo recibido no alcanza");
+        return recibido - total;
+    }
+
+    public long cobrar(List<LineaVenta> carrito, String metodo) {
+        if (carrito.isEmpty()) throw new IllegalArgumentException("No hay productos en la venta");
+        return repo.registrar(List.copyOf(carrito), metodo);
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/DialogosAcceso.java">
+package inventario.vista;
+
+import inventario.servicio.AuthService;
+import java.awt.Component;
+import java.util.Arrays;
+import javax.swing.*;
+
+class DialogosAcceso {
+    private final AuthService auth;
+
+    DialogosAcceso(AuthService auth) { this.auth = auth; }
+
+    /** Devuelve true si se puede abrir el panel de administrador. */
+    boolean pedirAcceso(Component padre) {
+        if (!auth.hayAdministrador()) return crearCuenta(padre);
+        while (true) {
+            Formulario f = new Formulario();
+            JTextField usuario = f.texto("Usuario");
+            JPasswordField clave = f.clave("Contraseña (revise Bloq Mayús)");
+            int eleccion = f.mostrar(padre, "Entrar como admin", "Entrar", "Olvidé mi contraseña", "Cancelar");
+            if (eleccion == 1) { recuperar(padre); return false; }
+            if (eleccion != 0) return false;
+            char[] c = clave.getPassword();
+            try {
+                if (auth.ingresar(usuario.getText(), c)) return true;
+                avisar(padre, "Usuario o contraseña incorrectos");
+            } catch (RuntimeException e) {
+                avisar(padre, e.getMessage());
+                return false;
+            } finally {
+                Arrays.fill(c, '\0');
+            }
+        }
+    }
+
+    private boolean crearCuenta(Component padre) {
+        Formulario f = new Formulario();
+        JTextField usuario = f.texto("Usuario del dueño");
+        JPasswordField clave = f.clave("Contraseña (mínimo 6)");
+        JPasswordField repetida = f.clave("Repita la contraseña");
+        while (f.mostrar(padre, "Crear cuenta del dueño", "Crear", "Cancelar") == 0) {
+            try {
+                mostrarCodigo(padre, auth.crear(usuario.getText(), clave.getPassword(), repetida.getPassword()));
+                return true;
+            } catch (RuntimeException e) {
+                avisar(padre, e.getMessage()); // el formulario conserva lo escrito
+            }
+        }
+        return false;
+    }
+
+    private void recuperar(Component padre) {
+        Formulario f = new Formulario();
+        JTextField codigo = f.texto("Código de recuperación");
+        JPasswordField clave = f.clave("Nueva contraseña");
+        JPasswordField repetida = f.clave("Repita la contraseña");
+        while (f.mostrar(padre, "Recuperar acceso", "Cambiar", "Cancelar") == 0) {
+            try {
+                mostrarCodigo(padre, auth.recuperar(codigo.getText(), clave.getPassword(), repetida.getPassword()));
+                return;
+            } catch (RuntimeException e) {
+                avisar(padre, e.getMessage());
+            }
+        }
+    }
+
+    private void mostrarCodigo(Component padre, String codigo) {
+        avisar(padre, "Anote este código en papel. No se volverá a mostrar:\n\n" + codigo);
+    }
+
+    private void avisar(Component padre, String mensaje) {
+        JOptionPane.showMessageDialog(padre, mensaje);
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/Formulario.java">
+package inventario.vista;
+
+import java.awt.*;
+import javax.swing.*;
+
+/** Campos siempre vacíos y sin pegar. */
+final class Formulario {
+    private final JPanel panel = new JPanel(new GridLayout(0, 1, 0, 4));
+
+    JTextField texto(String etiqueta) { return agregar(etiqueta, new JTextField(20)); }
+
+    JPasswordField clave(String etiqueta) { return agregar(etiqueta, new JPasswordField(20)); }
+
+    private <T extends JTextField> T agregar(String etiqueta, T campo) {
+        campo.setTransferHandler(null);
+        panel.add(new JLabel(etiqueta));
+        panel.add(campo);
+        return campo;
+    }
+
+    /** Devuelve la posición del botón elegido, o -1 si se cerró la ventana. */
+    int mostrar(Component padre, String titulo, String... botones) {
+        JOptionPane p = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE,
+                JOptionPane.DEFAULT_OPTION, null, botones, botones[0]);
+        JDialog d = p.createDialog(padre, titulo);
+        d.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowOpened(java.awt.event.WindowEvent e) {
+                panel.getComponent(1).requestFocusInWindow();
+            }
+        });
+        d.setVisible(true);
+        d.dispose();
+        return java.util.Arrays.asList(botones).indexOf(p.getValue());
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/PanelCaja.java">
+package inventario.vista;
+
+import inventario.servicio.CorteService;
+import inventario.servicio.ProductoService;
+import java.awt.*;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import javax.swing.*;
+
+/** Apertura y cierre de caja del vendedor. Nunca muestra cuánto debería haber. */
+public class PanelCaja extends JPanel {
+    private final CorteService servicio;
+    private final JLabel estado = new JLabel();
+    private final JButton boton = new JButton();
+
+    private final BooleanSupplier ventaPendiente;
+    private final Consumer<Boolean> alCambiar;
+
+    public PanelCaja(CorteService servicio, BooleanSupplier ventaPendiente, Consumer<Boolean> alCambiar) {
+        super(new FlowLayout(FlowLayout.LEFT));
+        this.servicio = servicio;
+        this.ventaPendiente = ventaPendiente;
+        this.alCambiar = alCambiar;
+        add(estado);
+        add(boton);
+        boton.addActionListener(e -> alternar());
+        actualizar();
+    }
+
+    private void alternar() {
+        try {
+            boolean abierta = servicio.hayAbierta();
+            if (abierta && ventaPendiente.getAsBoolean()) {
+                JOptionPane.showMessageDialog(this, "Hay una venta sin cobrar. Cóbrela o vacíela antes de cerrar.");
+                return;
+            }
+            String texto = JOptionPane.showInputDialog(this, abierta
+                    ? "Cuente el efectivo de la caja y escriba el total:"
+                    : "Efectivo inicial (fondo de caja):");
+            if (texto == null) return;
+            long monto = ProductoService.centavos(texto, abierta ? "Efectivo contado" : "Fondo");
+            if (JOptionPane.showConfirmDialog(this,
+                    (abierta ? "¿Cerrar la caja con " : "¿Abrir la caja con ") + PanelProductos.dinero(monto) + "?",
+                    "Confirmar", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            if (abierta) servicio.cerrar(monto);
+            else servicio.abrir(monto);
+            JOptionPane.showMessageDialog(this, abierta ? "Caja cerrada" : "Caja abierta");
+        } catch (RuntimeException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
+        }
+        actualizar();
+    }
+
+    private void actualizar() {
+        boolean abierta = servicio.hayAbierta();
+        estado.setText(abierta ? "Caja ABIERTA" : "Caja CERRADA");
+        boton.setText(abierta ? "Cerrar caja" : "Abrir caja");
+        alCambiar.accept(abierta);
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/PanelCortes.java">
+package inventario.vista;
+
+import inventario.modelo.CorteCaja;
+import inventario.servicio.ReporteCorteService;
+import java.awt.*;
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+
+public class PanelCortes extends JPanel {
+    private final ReporteCorteService servicio;
+    private final DefaultTableModel modelo = Vistas.modelo(
+            "Apertura", "Cierre", "Fondo", "Esperado", "Contado", "Diferencia", "Resultado");
+
+    public PanelCortes(ReporteCorteService servicio) {
+        super(new BorderLayout());
+        this.servicio = servicio;
+        add(new JScrollPane(new JTable(modelo)), BorderLayout.CENTER);
+        Vistas.alMostrar(this, this::refrescar);
+    }
+
+    private void refrescar() {
+        modelo.setRowCount(0);
+        for (CorteCaja c : servicio.listar()) {
+            if (c.abierta()) {
+                modelo.addRow(new Object[]{c.apertura(), "", PanelProductos.dinero(c.fondo()), "", "", "",
+                        "Abierta"});
+                continue;
+            }
+            long d = c.diferencia();
+            modelo.addRow(new Object[]{c.apertura(), c.cierre(), PanelProductos.dinero(c.fondo()),
+                    PanelProductos.dinero(c.esperado()), PanelProductos.dinero(c.contado()),
+                    PanelProductos.dinero(d), d == 0 ? "Exacto" : d > 0 ? "SOBRANTE" : "FALTANTE"});
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/PanelHistorial.java">
+package inventario.vista;
+
+import inventario.modelo.DetalleVenta;
+import inventario.modelo.VentaResumen;
+import inventario.servicio.Fechas;
+import inventario.servicio.HistorialService;
+import java.awt.*;
+import java.awt.event.*;
+import java.time.LocalDate;
+import java.util.List;
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+
+public class PanelHistorial extends JPanel {
+    private final HistorialService servicio;
+    private final JTextField desde = new JTextField(LocalDate.now().toString(), 10),
+            hasta = new JTextField(LocalDate.now().toString(), 10);
+    private final JLabel resumen = new JLabel(" "), metodos = new JLabel(" ");
+    private final DefaultTableModel modelo =
+            Vistas.modelo("Folio", "Fecha", "Método", "Estado", "Total", "Ganancia");
+    private final JTable tabla = new JTable(modelo);
+    private List<VentaResumen> visibles = List.of();
+
+    public PanelHistorial(HistorialService servicio) {
+        super(new BorderLayout(8, 8));
+        this.servicio = servicio;
+        JButton consultar = new JButton("Consultar"), hoy = new JButton("Hoy"), semana = new JButton("7 días"),
+                mes = new JButton("Este mes"), detalle = new JButton("Ver detalle"),
+                anular = new JButton("Anular venta");
+        JPanel arriba = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        for (JComponent c : new JComponent[]{new JLabel("Desde:"), desde, new JLabel("Hasta:"), hasta,
+                consultar, hoy, semana, mes, detalle, anular})
+            arriba.add(c);
+        JPanel abajo = new JPanel(new GridLayout(0, 1));
+        abajo.add(resumen);
+        abajo.add(metodos);
+        add(arriba, BorderLayout.NORTH);
+        add(new JScrollPane(tabla), BorderLayout.CENTER);
+        add(abajo, BorderLayout.SOUTH);
+
+        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        tabla.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) verDetalle();
+            }
+        });
+        consultar.addActionListener(e -> refrescar());
+        hoy.addActionListener(e -> rango(LocalDate.now()));
+        semana.addActionListener(e -> rango(LocalDate.now().minusDays(6)));
+        mes.addActionListener(e -> rango(LocalDate.now().withDayOfMonth(1)));
+        detalle.addActionListener(e -> verDetalle());
+        anular.addActionListener(e -> anular());
+        Vistas.alMostrar(this, this::refrescar);
+    }
+
+    /** Desde la fecha dada hasta hoy. */
+    private void rango(LocalDate inicio) {
+        desde.setText(inicio.toString());
+        hasta.setText(LocalDate.now().toString());
+        refrescar();
+    }
+
+    private void refrescar() {
+        try {
+            visibles = servicio.ventas(Fechas.leer(desde.getText()), Fechas.leer(hasta.getText()));
+            modelo.setRowCount(0);
+            for (VentaResumen v : visibles)
+                modelo.addRow(new Object[]{v.folio(), v.fecha(), v.metodo(), v.estado(),
+                        PanelProductos.dinero(v.total()), PanelProductos.dinero(v.ganancia())});
+            var totales = servicio.porMetodo(visibles);
+            long vendido = totales.values().stream().mapToLong(Long::longValue).sum();
+            resumen.setText("Vendido: " + PanelProductos.dinero(vendido)
+                    + "    Ganancia: " + PanelProductos.dinero(servicio.ganancia(visibles)));
+            StringBuilder texto = new StringBuilder();
+            totales.forEach((m, t) -> texto.append(m).append(": ").append(PanelProductos.dinero(t)).append("    "));
+            metodos.setText(texto.toString());
+        } catch (RuntimeException e) {
+            resumen.setText(e.getMessage());
+            metodos.setText(" ");
+        }
+    }
+
+    private VentaResumen seleccionada() {
+        int f = tabla.getSelectedRow();
+        if (f < 0) { resumen.setText("Seleccione una venta"); return null; }
+        return visibles.get(f);
+    }
+
+    private void verDetalle() {
+        VentaResumen v = seleccionada();
+        if (v == null) return;
+        try {
+            DefaultTableModel lineas =
+                    Vistas.modelo("Producto", "Cantidad", "Precio", "Costo", "Subtotal", "Ganancia");
+            for (DetalleVenta d : servicio.detalle(v.folio()))
+                lineas.addRow(new Object[]{d.producto(), d.cantidad(), PanelProductos.dinero(d.precio()),
+                        PanelProductos.dinero(d.costo()), PanelProductos.dinero(d.subtotal()),
+                        PanelProductos.dinero(d.ganancia())});
+            JScrollPane lista = new JScrollPane(new JTable(lineas));
+            lista.setPreferredSize(new Dimension(650, 250));
+            JOptionPane.showMessageDialog(this, lista,
+                    "Folio " + v.folio() + " - " + v.fecha() + " - " + v.estado(), JOptionPane.PLAIN_MESSAGE);
+        } catch (RuntimeException e) {
+            resumen.setText(e.getMessage());
+        }
+    }
+
+    private void anular() {
+        VentaResumen v = seleccionada();
+        if (v == null) return;
+        String motivo = JOptionPane.showInputDialog(this, "Motivo para anular el folio " + v.folio() + ":");
+        if (motivo == null) return;
+        try {
+            servicio.anular(v.folio(), motivo);
+            refrescar();
+        } catch (RuntimeException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/PanelMovimientos.java">
+package inventario.vista;
+
+import inventario.modelo.*;
+import inventario.servicio.*;
+import java.awt.*;
+import java.time.LocalDate;
+import javax.swing.*;
+import javax.swing.event.*;
+import javax.swing.table.DefaultTableModel;
+
+public class PanelMovimientos extends JPanel {
+    private final ProductoService productos;
+    private final MovimientoService servicio;
+    private final JTextField buscar = new JTextField(12), cantidad = new JTextField(5), motivo = new JTextField(18),
+            desde = new JTextField(LocalDate.now().toString(), 10),
+            hasta = new JTextField(LocalDate.now().toString(), 10);
+    private final JComboBox<Producto> producto = new JComboBox<>();
+    private final JComboBox<TipoMovimiento> tipo = new JComboBox<>(TipoMovimiento.values());
+    private final JComboBox<String> filtroTipo =
+            new JComboBox<>(new String[]{"Todos", "ENTRADA", "MERMA", "AJUSTE", "VENTA", "ANULACION"});
+    private final JLabel estado = new JLabel(" ");
+    private final DefaultTableModel modelo = Vistas.modelo("Fecha", "Producto", "Tipo", "Cantidad", "Motivo");
+
+    public PanelMovimientos(ProductoService productos, MovimientoService servicio) {
+        super(new BorderLayout(8, 8));
+        this.productos = productos;
+        this.servicio = servicio;
+        producto.setRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i, boolean s, boolean f) {
+                String texto = v instanceof Producto p ? p.nombre() + " (quedan " + p.cantidad() + ")" : "";
+                return super.getListCellRendererComponent(l, texto, i, s, f);
+            }
+        });
+        JButton registrar = new JButton("Registrar"), consultar = new JButton("Filtrar");
+
+        JPanel registro = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        for (JComponent c : new JComponent[]{new JLabel("Buscar producto:"), buscar, producto})
+            registro.add(c);
+        producto.setPreferredSize(new Dimension(300, producto.getPreferredSize().height));
+        JPanel datos = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        for (JComponent c : new JComponent[]{tipo, new JLabel("Cantidad:"), cantidad,
+                new JLabel("Motivo:"), motivo, registrar})
+            datos.add(c);
+        JPanel filtro = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        for (JComponent c : new JComponent[]{new JLabel("Desde:"), desde, new JLabel("Hasta:"), hasta, consultar,
+                new JLabel("Ver:"), filtroTipo,
+                new JLabel("(AJUSTE: escriba la cantidad real contada)")})
+            filtro.add(c);
+        JPanel arriba = new JPanel(new GridLayout(0, 1));
+        arriba.add(registro);
+        arriba.add(datos);
+        arriba.add(filtro);
+
+        add(arriba, BorderLayout.NORTH);
+        add(new JScrollPane(new JTable(modelo)), BorderLayout.CENTER);
+        add(estado, BorderLayout.SOUTH);
+
+        buscar.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { refrescar(); }
+            public void removeUpdate(DocumentEvent e) { refrescar(); }
+            public void changedUpdate(DocumentEvent e) { refrescar(); }
+        });
+        registrar.addActionListener(e -> registrar());
+        consultar.addActionListener(e -> refrescar());
+        filtroTipo.addActionListener(e -> refrescar());
+        Vistas.alMostrar(this, this::refrescar);
+    }
+
+    private void refrescar() {
+        try {
+            producto.removeAllItems();
+            productos.buscar(buscar.getText()).forEach(producto::addItem);
+            modelo.setRowCount(0);
+            String soloTipo = filtroTipo.getSelectedIndex() == 0 ? null : (String) filtroTipo.getSelectedItem();
+            for (Movimiento m : servicio.listar(Fechas.leer(desde.getText()), Fechas.leer(hasta.getText()),
+                    buscar.getText(), soloTipo))
+                modelo.addRow(new Object[]{m.fecha(), m.producto(), m.tipo(), m.cantidad(), m.motivo()});
+        } catch (RuntimeException e) {
+            estado.setText(e.getMessage());
+        }
+    }
+
+    private void registrar() {
+        try {
+            Producto p = (Producto) producto.getSelectedItem();
+            if (p == null) throw new IllegalArgumentException("Elija un producto");
+            TipoMovimiento t = (TipoMovimiento) tipo.getSelectedItem();
+            int n = ProductoService.entero(cantidad.getText(), "Cantidad");
+            if (JOptionPane.showConfirmDialog(this, t + " de " + n + " en " + p.nombre() + ". ¿Confirmar?",
+                    "Revise", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            servicio.registrar(p.id(), t, n, motivo.getText());
+            cantidad.setText("");
+            motivo.setText("");
+            refrescar();
+            estado.setText("Registrado: " + p.nombre());
+        } catch (RuntimeException e) {
+            estado.setText(e.getMessage());
+        }
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/PanelProductos.java">
+package inventario.vista;
+
+import inventario.modelo.Producto;
+import inventario.servicio.ProductoService;
+import java.awt.*;
+import java.awt.event.*;
+import java.util.List;
+import javax.swing.*;
+import javax.swing.event.*;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
+
+public class PanelProductos extends JPanel {
+    private static final Color AGOTADO = new Color(255, 190, 190), BAJO = new Color(255, 240, 170);
+
+    private final ProductoService servicio;
+    private final JTextField nombre = new JTextField(), costo = new JTextField(), precio = new JTextField(),
+            cantidad = new JTextField(), minimo = new JTextField("0"), codigo = new JTextField(),
+            buscar = new JTextField(25);
+    private final JComboBox<String> categoria = new JComboBox<>();
+    private final JLabel estado = new JLabel(" ");
+    private final DefaultTableModel modelo =
+            Vistas.modelo("Código", "Nombre", "Categoría", "Costo", "Precio", "Cantidad", "Mínimo");
+    private final JTable tabla = new JTable(modelo);
+    private final JButton guardar = new JButton("Guardar (Enter)"), alternar = new JButton("Desactivar");
+    private final JCheckBox soloBajo = new JCheckBox("Solo stock bajo"),
+            verInactivos = new JCheckBox("Ver desactivados");
+    private List<Producto> visibles = List.of();
+    private long editando, ultimoNuevo;
+    private String nombreUltimo = "";
+
+    public PanelProductos(ProductoService servicio) {
+        super(new BorderLayout(8, 8));
+        this.servicio = servicio;
+        categoria.setEditable(true);
+
+        JPanel campos = new JPanel(new GridLayout(0, 7, 6, 6));
+        for (String t : new String[]{"Nombre", "Categoría", "Costo", "Precio", "Cantidad", "Mínimo",
+                "Código (opcional)"})
+            campos.add(new JLabel(t));
+        for (JComponent c : new JComponent[]{nombre, categoria, costo, precio, cantidad, minimo, codigo})
+            campos.add(c);
+
+        JButton nuevo = new JButton("Limpiar (Esc)"), deshacer = new JButton("Deshacer último");
+        JPanel botones = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        for (JComponent c : new JComponent[]{guardar, nuevo, deshacer, alternar})
+            botones.add(c);
+        JPanel filtros = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        for (JComponent c : new JComponent[]{new JLabel("Buscar:"), buscar, soloBajo, verInactivos})
+            filtros.add(c);
+
+        JPanel arriba = new JPanel(new GridLayout(0, 1));
+        arriba.add(campos);
+        arriba.add(botones);
+        arriba.add(filtros);
+        add(arriba, BorderLayout.NORTH);
+        add(new JScrollPane(tabla), BorderLayout.CENTER);
+        add(estado, BorderLayout.SOUTH);
+
+        guardar.addActionListener(e -> guardar());
+        for (JTextField c : new JTextField[]{nombre, costo, precio, cantidad, minimo, codigo,
+                (JTextField) categoria.getEditor().getEditorComponent()})
+            c.addActionListener(e -> guardar());
+        nuevo.addActionListener(e -> limpiar());
+        getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "limpiar");
+        getActionMap().put("limpiar", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) { limpiar(); }
+        });
+        deshacer.addActionListener(e -> deshacer());
+        alternar.addActionListener(e -> alternarEstado());
+        soloBajo.addActionListener(e -> refrescar());
+        verInactivos.addActionListener(e -> {
+            alternar.setText(verInactivos.isSelected() ? "Reactivar" : "Desactivar");
+            limpiar();
+            refrescar();
+        });
+        buscar.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { refrescar(); }
+            public void removeUpdate(DocumentEvent e) { refrescar(); }
+            public void changedUpdate(DocumentEvent e) { refrescar(); }
+        });
+        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        tabla.setDefaultRenderer(Object.class, resaltado());
+        tabla.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && tabla.getSelectedRow() >= 0 && !verInactivos.isSelected())
+                    editar(visibles.get(tabla.getSelectedRow()));
+            }
+        });
+        Vistas.alMostrar(this, this::actualizar);
+        actualizar();
+    }
+
+    /** Rojo: sin existencias. Amarillo: en el mínimo o por debajo. */
+    private DefaultTableCellRenderer resaltado() {
+        return new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean sel,
+                    boolean foco, int fila, int col) {
+                super.getTableCellRendererComponent(t, v, sel, foco, fila, col);
+                if (!sel) {
+                    Producto p = visibles.get(fila);
+                    setBackground(!p.stockBajo() ? t.getBackground() : p.cantidad() == 0 ? AGOTADO : BAJO);
+                    setForeground(p.stockBajo() ? Color.BLACK : t.getForeground());
+                }
+                return this;
+            }
+        };
+    }
+
+    private void guardar() {
+        try {
+            String nom = nombre.getText();
+            String cat = String.valueOf(categoria.getEditor().getItem());
+            long co = ProductoService.centavos(costo.getText(), "Costo");
+            long pr = ProductoService.centavos(precio.getText(), "Precio");
+            int ca = ProductoService.entero(cantidad.getText(), "Cantidad");
+            int mi = ProductoService.entero(minimo.getText(), "Mínimo");
+            if (pr < co && JOptionPane.showConfirmDialog(this, "El precio es menor que el costo. ¿Guardar así?",
+                    "Revise", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            long id = servicio.guardar(new Producto(editando, nom, cat, co, pr, ca, mi, codigo.getText()));
+            if (editando == 0) {
+                ultimoNuevo = id;
+                nombreUltimo = nom.trim();
+            }
+            limpiar();
+            cargarCategorias(cat);
+            refrescar();
+            estado.setText("Guardado: " + nom.trim());
+        } catch (RuntimeException e) {
+            estado.setText(e.getMessage()); // no se borra lo escrito
+            Toolkit.getDefaultToolkit().beep();
+        }
+    }
+
+    private void alternarEstado() {
+        int f = tabla.getSelectedRow();
+        if (f < 0) { estado.setText("Seleccione un producto de la tabla"); return; }
+        Producto p = visibles.get(f);
+        boolean reactivar = verInactivos.isSelected();
+        String accion = reactivar ? "Reactivar" : "Desactivar";
+        if (JOptionPane.showConfirmDialog(this, "¿" + accion + " " + p.nombre() + "?", "Confirmar",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        try {
+            if (reactivar) servicio.reactivar(p);
+            else servicio.quitar(p.id());
+            limpiar();
+            actualizar();
+            estado.setText((reactivar ? "Reactivado: " : "Desactivado: ") + p.nombre());
+        } catch (RuntimeException e) {
+            estado.setText(e.getMessage());
+        }
+    }
+
+    private void editar(Producto p) {
+        editando = p.id();
+        nombre.setText(p.nombre());
+        categoria.setSelectedItem(p.categoria());
+        costo.setText(dinero(p.costo()));
+        precio.setText(dinero(p.precio()));
+        cantidad.setText(String.valueOf(p.cantidad()));
+        cantidad.setEnabled(false); // las existencias se ajustan en Inventario (Kardex)
+        minimo.setText(String.valueOf(p.minimo()));
+        codigo.setText(p.codigo());
+        guardar.setText("Actualizar (Enter)");
+        nombre.requestFocusInWindow();
+    }
+
+    /** Conserva la categoría para cargar varios productos seguidos. */
+    private void limpiar() {
+        editando = 0;
+        for (JTextField c : new JTextField[]{nombre, costo, precio, cantidad, codigo}) c.setText("");
+        minimo.setText("0");
+        cantidad.setEnabled(true);
+        guardar.setText("Guardar (Enter)");
+        estado.setText(" ");
+        nombre.requestFocusInWindow();
+    }
+
+    private void deshacer() {
+        if (ultimoNuevo == 0) { estado.setText("No hay nada que deshacer"); return; }
+        if (JOptionPane.showConfirmDialog(this, "¿Deshacer el alta de " + nombreUltimo + "?", "Confirmar",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        try {
+            servicio.deshacerAlta(ultimoNuevo);
+            ultimoNuevo = 0;
+            limpiar();
+            actualizar();
+            estado.setText("Se quitó: " + nombreUltimo);
+        } catch (RuntimeException e) {
+            estado.setText(e.getMessage());
+        }
+    }
+
+    private void actualizar() {
+        Object actual = categoria.getEditor().getItem();
+        cargarCategorias(actual == null ? "" : actual.toString());
+        refrescar();
+    }
+
+    private void cargarCategorias(String actual) {
+        categoria.removeAllItems();
+        servicio.categorias().forEach(categoria::addItem);
+        categoria.setSelectedItem(actual.trim());
+    }
+
+    private void refrescar() {
+        List<Producto> lista = verInactivos.isSelected()
+                ? servicio.buscarInactivos(buscar.getText()) : servicio.buscar(buscar.getText());
+        visibles = soloBajo.isSelected() ? lista.stream().filter(Producto::stockBajo).toList() : lista;
+        modelo.setRowCount(0);
+        for (Producto p : visibles)
+            modelo.addRow(new Object[]{p.codigo(), p.nombre(), p.categoria(), dinero(p.costo()),
+                    dinero(p.precio()), p.cantidad(), p.minimo()});
+    }
+
+    static String dinero(long c) {
+        return String.format("%s%d,%02d", c < 0 ? "-" : "", Math.abs(c) / 100, Math.abs(c) % 100);
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/PanelVentas.java">
+package inventario.vista;
+
+import inventario.modelo.LineaVenta;
+import inventario.modelo.Producto;
+import inventario.modelo.Recibo;
+import inventario.servicio.ProductoService;
+import inventario.servicio.VentaService;
+import java.awt.*;
+import java.awt.event.*;
+import java.util.ArrayList;
+import java.util.List;
+import javax.swing.*;
+import javax.swing.event.*;
+import javax.swing.table.DefaultTableModel;
+
+/** Panel del vendedor: nunca muestra costos. */
+public class PanelVentas extends JPanel {
+    private final ProductoService productos;
+    private final VentaService ventas;
+    private final JTextField buscar = new JTextField(20), cantidad = new JTextField("1", 4),
+            recibido = new JTextField(8);
+    private final JComboBox<String> metodo = new JComboBox<>(new String[]{"Efectivo", "Transferencia", "Tarjeta"});
+    private final JLabel total = new JLabel(), estado = new JLabel(" ");
+    private final DefaultTableModel modeloProductos = modelo("Código", "Producto", "Categoría", "Precio", "Quedan");
+    private final DefaultTableModel modeloCarrito = modelo("Producto", "Cantidad", "Precio", "Subtotal");
+    private final JTable tablaProductos = new JTable(modeloProductos), tablaCarrito = new JTable(modeloCarrito);
+    private final List<LineaVenta> carrito = new ArrayList<>();
+    private List<Producto> visibles = List.of();
+    private boolean cajaAbierta;
+    private Recibo ultimo; // última venta desde que se abrió el programa
+    private final JButton botonCobrar = new JButton("Cobrar");
+
+    public PanelVentas(ProductoService productos, VentaService ventas) {
+        super(new BorderLayout(8, 8));
+        this.productos = productos;
+        this.ventas = ventas;
+
+        JPanel arriba = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JButton agregar = new JButton("Agregar (Enter)");
+        for (JComponent c : new JComponent[]{new JLabel("Buscar:"), buscar, new JLabel("Cantidad:"), cantidad, agregar})
+            arriba.add(c);
+
+        JPanel centro = new JPanel(new GridLayout(2, 1, 0, 8));
+        centro.add(new JScrollPane(tablaProductos));
+        centro.add(new JScrollPane(tablaCarrito));
+
+        JButton menos = new JButton("-1"), mas = new JButton("+1"), quitar = new JButton("Quitar línea"),
+                vaciar = new JButton("Vaciar"), verUltimo = new JButton("Último folio");
+        JPanel edicion = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        for (JComponent c : new JComponent[]{menos, mas, quitar, vaciar, verUltimo})
+            edicion.add(c);
+        JPanel cobro = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        for (JComponent c : new JComponent[]{total, metodo, new JLabel("Recibido:"), recibido, botonCobrar})
+            cobro.add(c);
+        JPanel abajo = new JPanel(new GridLayout(0, 1));
+        abajo.add(edicion);
+        abajo.add(cobro);
+        abajo.add(estado);
+
+        add(arriba, BorderLayout.NORTH);
+        add(centro, BorderLayout.CENTER);
+        add(abajo, BorderLayout.SOUTH);
+
+        tablaProductos.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        tablaCarrito.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        agregar.addActionListener(e -> agregar());
+        buscar.addActionListener(e -> agregar());
+        cantidad.addActionListener(e -> agregar());
+        tablaProductos.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) agregar();
+            }
+        });
+        buscar.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { refrescar(); }
+            public void removeUpdate(DocumentEvent e) { refrescar(); }
+            public void changedUpdate(DocumentEvent e) { refrescar(); }
+        });
+        quitar.addActionListener(e -> {
+            int f = tablaCarrito.getSelectedRow();
+            if (f >= 0) { carrito.remove(f); mostrarCarrito(); }
+        });
+        vaciar.addActionListener(e -> vaciar());
+        mas.addActionListener(e -> cambiarCantidad(true));
+        menos.addActionListener(e -> cambiarCantidad(false));
+        verUltimo.addActionListener(e -> mostrarUltimo());
+        botonCobrar.addActionListener(e -> cobrar());
+        recibido.addActionListener(e -> cobrar());
+        metodo.addActionListener(e -> recibido.setEnabled(esEfectivo()));
+
+        // Recarga los productos cada vez que se vuelve a esta pantalla
+        addAncestorListener(new AncestorListener() {
+            public void ancestorAdded(AncestorEvent e) {
+                refrescar();
+                revisarCarrito();
+                buscar.requestFocusInWindow();
+            }
+            public void ancestorRemoved(AncestorEvent e) {}
+            public void ancestorMoved(AncestorEvent e) {}
+        });
+        refrescar();
+        mostrarCarrito();
+    }
+
+    public boolean hayVentaPendiente() { return !carrito.isEmpty(); }
+
+    public void setCajaAbierta(boolean abierta) {
+        cajaAbierta = abierta;
+        botonCobrar.setEnabled(abierta);
+        estado.setText(abierta ? " " : "Caja cerrada: ábrala para poder cobrar");
+    }
+
+    /** Tras pasar por el modo admin pueden haber cambiado precios o existencias. */
+    private void revisarCarrito() {
+        List<String> avisos = ventas.actualizar(carrito, productos.buscar(""));
+        mostrarCarrito();
+        if (!avisos.isEmpty()) avisar("Revise la venta. " + String.join("; ", avisos));
+    }
+
+    private void agregar() {
+        if (visibles.isEmpty()) { avisar("No se encontró ningún producto"); return; }
+        int f = Math.max(tablaProductos.getSelectedRow(), 0); // sin selección: el primero
+        try {
+            ventas.agregar(carrito, visibles.get(f), ProductoService.entero(cantidad.getText(), "Cantidad"));
+            mostrarCarrito();
+            cantidad.setText("1");
+            buscar.setText("");
+            buscar.requestFocusInWindow();
+            estado.setText(" ");
+        } catch (RuntimeException e) {
+            avisar(e.getMessage());
+        }
+    }
+
+    private void cobrar() {
+        if (!cajaAbierta) { avisar("Caja cerrada: ábrala para poder cobrar"); return; }
+        if (!botonCobrar.isEnabled()) return; // ya hay un cobro en curso
+        botonCobrar.setEnabled(false);
+        try {
+            long suma = ventas.total(carrito);
+            long vuelto = 0;
+            if (esEfectivo() && !carrito.isEmpty())
+                vuelto = ventas.cambio(suma, ProductoService.centavos(recibido.getText(), "Recibido"));
+            if (!carrito.isEmpty() && JOptionPane.showConfirmDialog(this,
+                    "¿Cobrar " + PanelProductos.dinero(suma) + "?", "Confirmar venta",
+                    JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            String forma = (String) metodo.getSelectedItem();
+            List<LineaVenta> vendidas = List.copyOf(carrito);
+            long folio = ventas.cobrar(carrito, forma);
+            ultimo = new Recibo(folio, forma, vendidas, suma, vuelto);
+            carrito.clear();
+            recibido.setText("");
+            cantidad.setText("1");
+            buscar.setText("");
+            metodo.setSelectedIndex(0);
+            mostrarCarrito();
+            refrescar();
+            estado.setText("Venta registrada. Folio " + folio);
+            JOptionPane.showMessageDialog(this, "<html>Folio " + folio + "<br>Total: " + PanelProductos.dinero(suma)
+                    + "<br><br><span style='font-size:32px'><b>Cambio: " + PanelProductos.dinero(vuelto)
+                    + "</b></span></html>", "Venta registrada", JOptionPane.INFORMATION_MESSAGE);
+            buscar.requestFocusInWindow();
+        } catch (RuntimeException e) {
+            refrescar();
+            avisar(e.getMessage());
+        } finally {
+            botonCobrar.setEnabled(cajaAbierta);
+        }
+    }
+
+    private void vaciar() {
+        if (carrito.isEmpty() || JOptionPane.showConfirmDialog(this, "¿Borrar toda la venta?", "Vaciar",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        carrito.clear();
+        mostrarCarrito();
+        estado.setText(" ");
+    }
+
+    private void cambiarCantidad(boolean sumar) {
+        int f = tablaCarrito.getSelectedRow();
+        if (f < 0) { avisar("Seleccione una línea de la venta"); return; }
+        try {
+            if (sumar) ventas.sumarUno(carrito, f);
+            else ventas.restarUno(carrito, f);
+            mostrarCarrito();
+            tablaCarrito.setRowSelectionInterval(f, f); // permite pulsar varias veces seguidas
+            estado.setText(" ");
+        } catch (RuntimeException e) {
+            avisar(e.getMessage());
+        }
+    }
+
+    private void mostrarUltimo() {
+        if (ultimo == null) { avisar("Aún no hay ventas desde que se abrió el programa"); return; }
+        DefaultTableModel detalle = modelo("Producto", "Cantidad", "Precio", "Subtotal");
+        for (LineaVenta l : ultimo.lineas()) detalle.addRow(fila(l));
+        JScrollPane lista = new JScrollPane(new JTable(detalle));
+        lista.setPreferredSize(new Dimension(450, 200));
+        String pie = ultimo.metodo() + "   Total: " + PanelProductos.dinero(ultimo.total())
+                + "   Cambio: " + PanelProductos.dinero(ultimo.cambio());
+        JOptionPane.showMessageDialog(this, new Object[]{lista, pie}, "Folio " + ultimo.folio(),
+                JOptionPane.PLAIN_MESSAGE);
+    }
+
+    private static Object[] fila(LineaVenta l) {
+        return new Object[]{l.producto().nombre(), l.cantidad(),
+                PanelProductos.dinero(l.producto().precio()), PanelProductos.dinero(l.subtotal())};
+    }
+
+    private boolean esEfectivo() { return metodo.getSelectedIndex() == 0; }
+
+    private void refrescar() {
+        visibles = productos.buscar(buscar.getText());
+        modeloProductos.setRowCount(0);
+        for (Producto p : visibles)
+            modeloProductos.addRow(new Object[]{p.codigo(), p.nombre(), p.categoria(),
+                    PanelProductos.dinero(p.precio()), p.cantidad()});
+    }
+
+    private void mostrarCarrito() {
+        modeloCarrito.setRowCount(0);
+        for (LineaVenta l : carrito) modeloCarrito.addRow(fila(l));
+        total.setText("TOTAL: " + PanelProductos.dinero(ventas.total(carrito)));
+    }
+
+    private void avisar(String mensaje) {
+        estado.setText(mensaje);
+        Toolkit.getDefaultToolkit().beep();
+    }
+
+    private static DefaultTableModel modelo(String... columnas) {
+        return new DefaultTableModel(columnas, 0) {
+            @Override public boolean isCellEditable(int f, int c) { return false; }
+        };
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/VentanaPrincipal.java">
+package inventario.vista;
+
+import inventario.servicio.AuthService;
+import java.awt.*;
+import java.awt.event.*;
+import javax.swing.*;
+
+public class VentanaPrincipal extends JFrame {
+    private static final int INACTIVIDAD_MS = 3 * 60 * 1000;
+    private final CardLayout cartas = new CardLayout();
+    private final JPanel contenido = new JPanel(cartas);
+    private final Timer inactividad = new Timer(INACTIVIDAD_MS, e -> mostrarVendedor());
+
+    public VentanaPrincipal(AuthService auth, JPanel productos, JPanel ventas) {
+        super("Inventario de la tienda");
+        DialogosAcceso acceso = new DialogosAcceso(auth);
+
+        JButton entrar = new JButton("Entrar como admin");
+        entrar.addActionListener(e -> {
+            try {
+                if (acceso.pedirAcceso(this)) mostrarAdmin();
+            } catch (RuntimeException ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage());
+            }
+        });
+        JButton salir = new JButton("Salir del modo admin");
+        salir.addActionListener(e -> mostrarVendedor());
+
+        JPanel vendedor = panel("", entrar);
+        vendedor.add(ventas, BorderLayout.CENTER);
+        contenido.add(vendedor, "vendedor");
+        JPanel admin = panel("", salir);
+        admin.add(productos, BorderLayout.CENTER);
+        contenido.add(admin, "admin");
+        add(contenido);
+
+        inactividad.setRepeats(false);
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (inactividad.isRunning()) inactividad.restart();
+        }, AWTEvent.KEY_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
+
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setSize(1100, 680);
+        setExtendedState(MAXIMIZED_BOTH);
+        setLocationRelativeTo(null);
+    }
+
+    private JPanel panel(String titulo, JButton boton) {
+        JPanel p = new JPanel(new BorderLayout());
+        JPanel barra = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        barra.add(boton);
+        p.add(barra, BorderLayout.NORTH);
+        p.add(new JLabel(titulo, SwingConstants.CENTER), BorderLayout.CENTER);
+        return p;
+    }
+
+    private void mostrarAdmin() {
+        cartas.show(contenido, "admin");
+        inactividad.restart();
+    }
+
+    private void mostrarVendedor() {
+        inactividad.stop();
+        // cierra las ventanas emergentes del admin, que pueden mostrar costos
+        for (Window w : Window.getWindows())
+            if (w instanceof JDialog && w.isShowing()) w.dispose();
+        cartas.show(contenido, "vendedor");
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/vista/Vistas.java">
+package inventario.vista;
+
+import javax.swing.*;
+import javax.swing.event.*;
+import javax.swing.table.DefaultTableModel;
+
+/** Ayudas comunes de las pantallas. */
+final class Vistas {
+    static DefaultTableModel modelo(String... columnas) {
+        return new DefaultTableModel(columnas, 0) {
+            @Override public boolean isCellEditable(int f, int c) { return false; }
+        };
+    }
+
+    /** Ejecuta la acción cada vez que el panel vuelve a mostrarse. */
+    static void alMostrar(JComponent panel, Runnable accion) {
+        panel.addAncestorListener(new AncestorListener() {
+            public void ancestorAdded(AncestorEvent e) { accion.run(); }
+            public void ancestorRemoved(AncestorEvent e) {}
+            public void ancestorMoved(AncestorEvent e) {}
+        });
+    }
+}
+</file>
+
+<file path="inventario/src/main/java/inventario/App.java">
+package inventario;
+
+import inventario.repositorio.*;
+import inventario.seguridad.Pbkdf2Hasher;
+import inventario.servicio.*;
+import inventario.vista.*;
+import java.nio.file.*;
+import javax.swing.*;
+
+/** Único lugar donde se crean y conectan las piezas. */
+public class App {
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                Path carpeta = Path.of(System.getProperty("user.home"), "InventarioTienda");
+                Files.createDirectories(carpeta);
+                BaseDatos bd = new BaseDatos("jdbc:sqlite:" + carpeta.resolve("inventario.db"));
+                bd.inicializar();
+                AuthService auth = new AuthService(new SqliteAdminRepository(bd), new Pbkdf2Hasher());
+                ProductoService productos = new ProductoService(new SqliteProductoRepository(bd));
+                VentaService ventas = new VentaService(new SqliteVentaRepository(bd));
+                JTabbedPane admin = new JTabbedPane();
+                admin.addTab("Productos", new PanelProductos(productos));
+                admin.addTab("Ventas y ganancias", new PanelHistorial(
+                        new HistorialService(new SqliteHistorialRepository(bd))));
+                admin.addTab("Inventario (Kardex)", new PanelMovimientos(productos,
+                        new MovimientoService(new SqliteMovimientoRepository(bd))));
+                SqliteCorteRepository cortes = new SqliteCorteRepository(bd);
+                admin.addTab("Cortes de caja", new PanelCortes(new ReporteCorteService(cortes)));
+                JPanel vendedor = new JPanel(new java.awt.BorderLayout());
+                PanelVentas pantallaVentas = new PanelVentas(productos, ventas);
+                vendedor.add(new PanelCaja(new CorteService(cortes), pantallaVentas::hayVentaPendiente,
+                        pantallaVentas::setCajaAbierta), java.awt.BorderLayout.NORTH);
+                vendedor.add(pantallaVentas, java.awt.BorderLayout.CENTER);
+                JPanel marco = new JPanel(new java.awt.BorderLayout());
+                marco.add(admin);
+                new VentanaPrincipal(auth, marco, vendedor).setVisible(true);
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(null, "No se pudo abrir el sistema:\n" + e.getMessage());
+            }
+        });
+    }
+}
+</file>
+
+<file path="inventario/pom.xml">
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>tienda</groupId><artifactId>inventario</artifactId><version>1.0</version>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency><groupId>org.xerial</groupId><artifactId>sqlite-jdbc</artifactId><version>3.46.1.3</version></dependency>
+  </dependencies>
+</project>
+</file>
+
+</files>
+
