@@ -9,6 +9,7 @@ import java.awt.event.*;
 import java.util.*;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.*;
@@ -23,19 +24,16 @@ public class PanelFiados extends JPanel {
     private final ClienteService clientes;
     private final AbonoService abonos;
     private final BooleanSupplier hayCajaAbierta;
+    private final Consumer<Cliente> alFiarCliente;
     private final boolean esAdmin;
     private Boolean cajaAbiertaLocal;
 
     private final JTextField buscar = new JTextField(22);
     private final JCheckBox soloDeuda = new JCheckBox("Solo con deuda");
     private final JCheckBox verInactivos = new JCheckBox("Ver desactivados");
-    private final JLabel estado = new JLabel(" ");
     private final JLabel avisoCaja = new JLabel(" ");
     private final JLabel lblTotalCobrar = new JLabel();
     private final JLabel lblClientesDeuda = new JLabel();
-    private final JLabel lblLimiteDefecto = new JLabel();
-    private final JLabel avisoLimiteCero = new JLabel(
-            "Límite por defecto en 0: los clientes nuevos que cree el encargado no podrán fiar hasta que lo cambie");
 
     private final DefaultTableModel modelo = Vistas.modeloTipado(
             new Class<?>[]{String.class, String.class, Long.class, Long.class, Long.class, String.class, String.class},
@@ -43,14 +41,15 @@ public class PanelFiados extends JPanel {
     private final JTable tabla = new JTable(modelo);
     private List<Cliente> visibles = List.of();
 
-    private JButton btnEditar, btnSaldoInicial, btnAbono, btnDevolucion, btnIncobrable, btnAlternar;
+    private JButton btnEditar, btnFiar, btnSaldoInicial, btnAbono, btnDevolucion, btnIncobrable, btnAlternar;
 
     public PanelFiados(ClienteService clientes, AbonoService abonos,
-                       BooleanSupplier hayCajaAbierta, boolean esAdmin) {
+                       BooleanSupplier hayCajaAbierta, Consumer<Cliente> alFiarCliente, boolean esAdmin) {
         super(new BorderLayout(8, 8));
         this.clientes = clientes;
         this.abonos = abonos;
         this.hayCajaAbierta = hayCajaAbierta;
+        this.alFiarCliente = alFiarCliente;
         this.esAdmin = esAdmin;
         setBorder(new EmptyBorder(6, 6, 6, 6));
 
@@ -61,53 +60,63 @@ public class PanelFiados extends JPanel {
             JPanel resumen = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 4));
             lblTotalCobrar.setFont(lblTotalCobrar.getFont().deriveFont(Font.BOLD));
             lblClientesDeuda.setFont(lblClientesDeuda.getFont().deriveFont(Font.BOLD));
-            lblLimiteDefecto.setFont(lblLimiteDefecto.getFont().deriveFont(Font.BOLD));
-            JButton btnCambiarLimite = new JButton("Cambiar límite");
-            btnCambiarLimite.addActionListener(e -> cambiarLimiteDefecto());
             resumen.add(lblTotalCobrar);
             resumen.add(lblClientesDeuda);
-            resumen.add(lblLimiteDefecto);
-            resumen.add(btnCambiarLimite);
             arriba.add(resumen);
-
-            avisoLimiteCero.setOpaque(true);
-            avisoLimiteCero.setBackground(Vistas.STOCK_BAJO);
-            avisoLimiteCero.setForeground(Color.BLACK);
-            avisoLimiteCero.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(Vistas.STOCK_BAJO.darker(), 1),
-                    new EmptyBorder(4, 10, 4, 10)));
-            JPanel panelAviso = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
-            panelAviso.add(avisoLimiteCero);
-            arriba.add(panelAviso);
         }
 
         JPanel botones = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        JButton btnNuevo = botonGrande("+ Nuevo cliente");
-        btnAbono = botonGrande("Registrar abono");
-        JButton btnEstado = botonGrande("Estado de cuenta");
+        JButton btnNuevo = Vistas.estiloPrincipal(botonGrande("+ Nuevo cliente"));
+        btnNuevo.setToolTipText("Registrar un nuevo cliente para poder fiarle");
+
+        btnFiar = botonGrande("Fiar a este cliente");
+        btnFiar.setToolTipText("Ir a Ventas con este cliente seleccionado para registrar un fiado");
+
+        btnAbono = Vistas.estiloDestacado(botonGrande("Cobrar abono"));
+        btnAbono.setToolTipText("Registrar un pago del cliente para bajar su deuda");
+
+        JButton btnEstado = botonGrande("Ver cuenta y productos");
+        btnEstado.setToolTipText("Ver historial de fiados, abonos, productos llevados y anular movimientos");
+
+        // Grupo 1: Acciones del cliente
         botones.add(btnNuevo);
         if (esAdmin) {
-            btnEditar = botonGrande("Editar");
-            btnSaldoInicial = botonGrande("Saldo inicial");
-            btnDevolucion = botonGrande("Devolución de fiado");
-            btnIncobrable = botonGrande("Marcar incobrable");
-            btnAlternar = botonGrande("Desactivar");
+            btnEditar = botonGrande("Editar datos");
+            btnEditar.setToolTipText("Cambiar nombre, teléfono, notas o límite de crédito del cliente");
+            btnAlternar = Vistas.estiloPeligro(botonGrande("Desactivar cliente"));
+            btnAlternar.setToolTipText("Desactivar este cliente sin borrar su historial (solo si no debe nada)");
             botones.add(btnEditar);
+            botones.add(btnAlternar);
+        }
+
+        botones.add(Vistas.separadorVertical());
+
+        // Grupo 2: Acciones de crédito y deuda
+        botones.add(btnFiar);
+        botones.add(btnAbono);
+        botones.add(btnEstado);
+
+        if (esAdmin) {
+            botones.add(Vistas.separadorVertical());
+
+            btnSaldoInicial = botonGrande("Cargar deuda previa");
+            btnSaldoInicial.setToolTipText(
+                    "Anotar lo que el cliente ya debía antes de usar el sistema; no mueve caja ni stock");
+            btnDevolucion = botonGrande("Devolver productos");
+            btnDevolucion.setToolTipText(
+                    "Devolver artículos de un fiado: rebaja la deuda y repone el inventario");
+            btnIncobrable = Vistas.estiloPeligro(botonGrande("Dar por perdida"));
+            btnIncobrable.setToolTipText("Cancelar una deuda incobrable; no ingresa dinero a caja");
+
             botones.add(btnSaldoInicial);
-            botones.add(btnAbono);
             botones.add(btnDevolucion);
             botones.add(btnIncobrable);
-            botones.add(btnEstado);
-            botones.add(btnAlternar);
 
             btnEditar.addActionListener(e -> editarSeleccionado());
             btnSaldoInicial.addActionListener(e -> ajustarSeleccionado(true));
             btnDevolucion.addActionListener(e -> devolverSeleccionado());
             btnIncobrable.addActionListener(e -> ajustarSeleccionado(false));
             btnAlternar.addActionListener(e -> alternarEstadoCliente());
-        } else {
-            botones.add(btnAbono);
-            botones.add(btnEstado);
         }
         arriba.add(botones);
 
@@ -125,7 +134,6 @@ public class PanelFiados extends JPanel {
 
         add(arriba, BorderLayout.NORTH);
         add(new JScrollPane(tabla), BorderLayout.CENTER);
-        add(estado, BorderLayout.SOUTH);
 
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         Vistas.configurarTabla(tabla, true, 220, 120, 105, 110, 110, 150, 150);
@@ -137,17 +145,24 @@ public class PanelFiados extends JPanel {
                 Cliente creado = abrirNuevoClienteVendedor(this, clientes);
                 if (creado != null) {
                     refrescar();
-                    estado.setText("Cliente registrado: " + creado.nombre());
+                    Vistas.avisarExito("Cliente registrado: " + creado.nombre());
                 }
             }
         });
+        btnFiar.addActionListener(e -> fiarSeleccionado());
         btnAbono.addActionListener(e -> abonarSeleccionado());
         btnEstado.addActionListener(e -> estadoCuentaSeleccionado());
         soloDeuda.addActionListener(e -> refrescar());
         verInactivos.addActionListener(e -> {
             boolean inactivos = verInactivos.isSelected();
-            btnAlternar.setText(inactivos ? "Reactivar" : "Desactivar");
+            btnAlternar.setText(inactivos ? "Reactivar cliente" : "Desactivar cliente");
+            btnAlternar.setToolTipText(inactivos
+                    ? "Volver a activar este cliente para poder venderle fiado"
+                    : "Desactivar este cliente sin borrar su historial (solo si no debe nada)");
+            if (inactivos) Vistas.estiloPositivo(btnAlternar);
+            else Vistas.estiloPeligro(btnAlternar);
             btnEditar.setEnabled(!inactivos);
+            btnFiar.setEnabled(!inactivos);
             btnSaldoInicial.setEnabled(!inactivos);
             btnAbono.setEnabled(!inactivos);
             btnDevolucion.setEnabled(!inactivos);
@@ -188,7 +203,7 @@ public class PanelFiados extends JPanel {
 
     private static JButton botonGrande(String texto) {
         JButton b = new JButton(texto);
-        b.setMargin(new Insets(7, 12, 7, 12));
+        b.setMargin(new Insets(6, 11, 6, 11));
         return b;
     }
 
@@ -250,34 +265,26 @@ public class PanelFiados extends JPanel {
             List<Cliente> activos = clientes.buscar("");
             long totalCobrar = activos.stream().mapToLong(Cliente::saldo).sum();
             long conDeuda = activos.stream().filter(c -> c.saldo() > 0).count();
-            long limiteDefecto = clientes.obtenerLimiteDefecto();
             lblTotalCobrar.setText("Total por cobrar: " + Vistas.dinero(totalCobrar));
             lblClientesDeuda.setText("Clientes con deuda: " + conDeuda);
-            lblLimiteDefecto.setText("Límite por defecto: " + Vistas.dinero(limiteDefecto));
-            avisoLimiteCero.setVisible(limiteDefecto == 0);
         }
         actualizarAvisoCaja();
     }
 
-    private void cambiarLimiteDefecto() {
-        long actual = clientes.obtenerLimiteDefecto();
-        String texto = JOptionPane.showInputDialog(this,
-                "Límite de crédito por defecto para clientes nuevos que cree el encargado\n"
-                        + "(0 = no podrán fiar hasta que el dueño les asigne un límite):",
-                Vistas.dinero(actual));
-        if (texto == null) return;
-        try {
-            long nuevoLimite = ProductoService.centavos(texto, "Límite por defecto");
-            clientes.guardarLimiteDefecto(nuevoLimite);
-            refrescar();
-            estado.setText("Límite por defecto actualizado a " + Vistas.dinero(nuevoLimite));
-        } catch (RuntimeException e) {
-            estado.setText(e.getMessage());
-            Toolkit.getDefaultToolkit().beep();
+    private void fiarSeleccionado() {
+        Cliente c = seleccionado();
+        if (c == null) {
+            Vistas.avisarInfo("Seleccione un cliente de la tabla");
+            return;
         }
+        if (c.limiteCredito() != null && c.limiteCredito() == 0) {
+            Vistas.avisarError(c.nombre() + " tiene el crédito bloqueado (límite en 0)");
+            return;
+        }
+        if (alFiarCliente != null) alFiarCliente.accept(c);
     }
 
-    /** Reutilizable desde PanelVentas: el vendedor nunca puede elegir límite ni "Sin límite". */
+    /** Reutilizable desde PanelVentas: todo cliente creado por el vendedor nace sin límite (NULL). */
     static Cliente abrirNuevoClienteVendedor(Component padre, ClienteService clientes) {
         Window dueño = SwingUtilities.getWindowAncestor(padre);
         JDialog dialogo = new JDialog(dueño, "Nuevo cliente", Dialog.ModalityType.APPLICATION_MODAL);
@@ -285,11 +292,9 @@ public class PanelFiados extends JPanel {
         JTextField nombre = new JTextField(22);
         JTextField telefono = new JTextField(22);
         JTextField notas = new JTextField(22);
-        long limDef = clientes.obtenerLimiteDefecto();
-        JLabel nota = new JLabel(limDef == 0
-                ? "<html><i>Aviso: límite por defecto en 0 (no podrá fiar hasta que el dueño lo habilite).</i></html>"
-                : "<html><i>Se creará con el límite por defecto: " + Vistas.dinero(limDef) + "</i></html>");
-        nota.setForeground(limDef == 0 ? new Color(180, 83, 9) : new Color(90, 95, 105));
+        JLabel nota = new JLabel(
+                "<html><i>Se creará sin límite de crédito. El dueño puede fijar uno luego si lo desea.</i></html>");
+        nota.setForeground(new Color(90, 95, 105));
 
         JPanel form = new JPanel(new GridLayout(0, 1, 0, 4));
         form.setBorder(new EmptyBorder(12, 14, 6, 14));
@@ -307,7 +312,7 @@ public class PanelFiados extends JPanel {
         error.setBorder(new EmptyBorder(0, 14, 4, 14));
 
         JButton cancelar = new JButton("Cancelar");
-        JButton guardar = new JButton("Guardar cliente");
+        JButton guardar = Vistas.estiloPrincipal(new JButton("Guardar cliente"));
         JPanel pie = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         pie.add(cancelar);
         pie.add(guardar);
@@ -345,14 +350,14 @@ public class PanelFiados extends JPanel {
 
     private void editarSeleccionado() {
         Cliente c = seleccionado();
-        if (c == null) { estado.setText("Seleccione un cliente"); return; }
+        if (c == null) { Vistas.avisarInfo("Seleccione un cliente de la tabla"); return; }
         abrirFormularioAdmin(c);
     }
 
     private void abrirFormularioAdmin(Cliente existente) {
         boolean esEdicion = existente != null;
         Window dueño = SwingUtilities.getWindowAncestor(this);
-        JDialog dialogo = new JDialog(dueño, esEdicion ? "Editar cliente" : "Nuevo cliente",
+        JDialog dialogo = new JDialog(dueño, esEdicion ? "Editar datos del cliente" : "Nuevo cliente",
                 Dialog.ModalityType.APPLICATION_MODAL);
 
         JTextField nombre = new JTextField(22);
@@ -372,7 +377,9 @@ public class PanelFiados extends JPanel {
                 limite.setText(Vistas.dinero(existente.limiteCredito()));
             }
         } else {
-            limite.setText(Vistas.dinero(clientes.obtenerLimiteDefecto()));
+            // Por defecto, todo cliente nuevo nace sin límite de crédito (NULL)
+            sinLimite.setSelected(true);
+            limite.setEnabled(false);
         }
         sinLimite.addActionListener(e -> limite.setEnabled(!sinLimite.isSelected()));
 
@@ -389,7 +396,7 @@ public class PanelFiados extends JPanel {
         form.add(telefono);
         form.add(new JLabel("Notas (opcional)"));
         form.add(notas);
-        form.add(new JLabel("Límite de crédito (0 = no puede fiar)"));
+        form.add(new JLabel("Límite de crédito (desmarque para fijar tope; 0 = bloquear fiados)"));
         form.add(filaLimite);
 
         JLabel error = new JLabel(" ");
@@ -397,7 +404,7 @@ public class PanelFiados extends JPanel {
         error.setBorder(new EmptyBorder(0, 14, 4, 14));
 
         JButton cancelar = new JButton("Cancelar");
-        JButton guardar = new JButton(esEdicion ? "Guardar cambios" : "Guardar cliente");
+        JButton guardar = Vistas.estiloPrincipal(new JButton(esEdicion ? "Guardar cambios" : "Guardar cliente"));
         JPanel pie = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         pie.add(cancelar);
         pie.add(guardar);
@@ -421,7 +428,7 @@ public class PanelFiados extends JPanel {
                 clientes.guardarComoAdmin(id, nombre.getText(), telefono.getText(), notas.getText(), lim);
                 dialogo.dispose();
                 refrescar();
-                estado.setText("Cliente guardado: " + nombre.getText().trim());
+                Vistas.avisarExito("Cliente guardado: " + nombre.getText().trim());
             } catch (RuntimeException ex) {
                 error.setText(ex.getMessage());
                 Toolkit.getDefaultToolkit().beep();
@@ -437,7 +444,7 @@ public class PanelFiados extends JPanel {
 
     private void alternarEstadoCliente() {
         Cliente c = seleccionado();
-        if (c == null) { estado.setText("Seleccione un cliente"); return; }
+        if (c == null) { Vistas.avisarInfo("Seleccione un cliente de la tabla"); return; }
         boolean reactivar = verInactivos.isSelected();
         String accion = reactivar ? "Reactivar" : "Desactivar";
         if (JOptionPane.showConfirmDialog(this, "¿" + accion + " a " + c.nombre() + "?",
@@ -446,23 +453,22 @@ public class PanelFiados extends JPanel {
             if (reactivar) clientes.reactivar(c);
             else clientes.desactivar(c.id());
             refrescar();
-            estado.setText((reactivar ? "Reactivado: " : "Desactivado: ") + c.nombre());
+            Vistas.avisarExito((reactivar ? "Cliente reactivado: " : "Cliente desactivado: ") + c.nombre());
         } catch (RuntimeException e) {
-            estado.setText(e.getMessage());
-            Toolkit.getDefaultToolkit().beep();
+            Vistas.avisarError(e.getMessage());
         }
     }
 
     private void abonarSeleccionado() {
         Cliente c = seleccionado();
-        if (c == null) { estado.setText("Seleccione un cliente"); return; }
+        if (c == null) { Vistas.avisarInfo("Seleccione un cliente de la tabla"); return; }
         if (c.saldo() <= 0) {
-            estado.setText(c.nombre() + " no tiene deuda pendiente");
+            Vistas.avisarInfo(c.nombre() + " no tiene deuda pendiente");
             return;
         }
         boolean abierta = cajaAbierta();
         Window dueño = SwingUtilities.getWindowAncestor(this);
-        JDialog dialogo = new JDialog(dueño, "Registrar abono - " + c.nombre(),
+        JDialog dialogo = new JDialog(dueño, "Cobrar abono - " + c.nombre(),
                 Dialog.ModalityType.APPLICATION_MODAL);
 
         JComboBox<String> metodo = new JComboBox<>(abierta
@@ -501,7 +507,7 @@ public class PanelFiados extends JPanel {
         error.setBorder(new EmptyBorder(0, 14, 4, 14));
 
         JButton cancelar = new JButton("Cancelar");
-        JButton guardar = new JButton("Registrar abono");
+        JButton guardar = Vistas.estiloDestacado(new JButton("Cobrar abono"));
         JPanel pie = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         pie.add(cancelar);
         pie.add(guardar);
@@ -534,7 +540,8 @@ public class PanelFiados extends JPanel {
                 long nuevoSaldo = actualizado != null ? actualizado.saldo() : 0;
                 dialogo.dispose();
                 refrescar();
-                estado.setText("Abono registrado: " + c.nombre() + " (nuevo saldo: " + Vistas.dinero(nuevoSaldo) + ")");
+                Vistas.avisarExito("Abono registrado: " + c.nombre()
+                        + " (nuevo saldo: " + Vistas.dinero(nuevoSaldo) + ")");
                 String html = "<html>Abono registrado a <b>" + c.nombre() + "</b><br>"
                         + "Monto: " + Vistas.dinero(m) + " (" + met + ")<br>"
                         + "Nuevo saldo: <b>" + Vistas.dinero(nuevoSaldo) + "</b>"
@@ -559,13 +566,13 @@ public class PanelFiados extends JPanel {
 
     private void ajustarSeleccionado(boolean esInicial) {
         Cliente c = seleccionado();
-        if (c == null) { estado.setText("Seleccione un cliente"); return; }
+        if (c == null) { Vistas.avisarInfo("Seleccione un cliente de la tabla"); return; }
         if (!esInicial && c.saldo() <= 0) {
-            estado.setText(c.nombre() + " no tiene deuda pendiente para marcar incobrable");
+            Vistas.avisarInfo(c.nombre() + " no tiene deuda pendiente para dar por perdida");
             return;
         }
         Window dueño = SwingUtilities.getWindowAncestor(this);
-        String titulo = esInicial ? "Saldo inicial - " + c.nombre() : "Marcar incobrable - " + c.nombre();
+        String titulo = esInicial ? "Cargar deuda previa - " + c.nombre() : "Dar por perdida - " + c.nombre();
         JDialog dialogo = new JDialog(dueño, titulo, Dialog.ModalityType.APPLICATION_MODAL);
 
         JTextField monto = new JTextField(14);
@@ -590,7 +597,9 @@ public class PanelFiados extends JPanel {
         error.setBorder(new EmptyBorder(0, 14, 4, 14));
 
         JButton cancelar = new JButton("Cancelar");
-        JButton registrar = new JButton(esInicial ? "Registrar saldo inicial" : "Marcar incobrable");
+        JButton registrar = esInicial
+                ? Vistas.estiloPrincipal(new JButton("Cargar deuda previa"))
+                : Vistas.estiloPeligro(new JButton("Dar por perdida"));
         JPanel pie = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         pie.add(cancelar);
         pie.add(registrar);
@@ -610,15 +619,16 @@ public class PanelFiados extends JPanel {
             try {
                 long m = ProductoService.centavos(monto.getText(), "Monto");
                 String msg = esInicial
-                        ? "¿Registrar saldo inicial de " + Vistas.dinero(m) + " a " + c.nombre() + "?"
-                        : "¿Marcar como incobrable " + Vistas.dinero(m) + " de " + c.nombre() + "?";
+                        ? "¿Cargar deuda previa de " + Vistas.dinero(m) + " a " + c.nombre() + "?"
+                        : "¿Dar por perdida la deuda de " + Vistas.dinero(m) + " de " + c.nombre() + "?";
                 if (JOptionPane.showConfirmDialog(dialogo, msg, "Confirmar",
                         JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
                 if (esInicial) clientes.registrarSaldoInicial(c.id(), m, motivo.getText());
                 else clientes.registrarIncobrable(c.id(), m, motivo.getText());
                 dialogo.dispose();
                 refrescar();
-                estado.setText((esInicial ? "Saldo inicial registrado: " : "Incobrable registrado: ") + c.nombre());
+                Vistas.avisarExito((esInicial ? "Deuda previa cargada: " : "Deuda dada por perdida: ")
+                        + c.nombre());
             } catch (RuntimeException ex) {
                 error.setText(ex.getMessage());
                 Toolkit.getDefaultToolkit().beep();
@@ -634,14 +644,14 @@ public class PanelFiados extends JPanel {
 
     private void devolverSeleccionado() {
         Cliente c = seleccionado();
-        if (c == null) { estado.setText("Seleccione un cliente"); return; }
+        if (c == null) { Vistas.avisarInfo("Seleccione un cliente de la tabla"); return; }
         List<VentaResumen> ventas = clientes.ventasFiadasRetornables(c.id());
         if (ventas.isEmpty()) {
-            estado.setText(c.nombre() + " no tiene ventas fiadas con unidades disponibles para devolver");
+            Vistas.avisarInfo(c.nombre() + " no tiene ventas fiadas con unidades disponibles para devolver");
             return;
         }
         Window dueño = SwingUtilities.getWindowAncestor(this);
-        JDialog dialogo = new JDialog(dueño, "Devolución de fiado - " + c.nombre(),
+        JDialog dialogo = new JDialog(dueño, "Devolver productos - " + c.nombre(),
                 Dialog.ModalityType.APPLICATION_MODAL);
 
         JComboBox<VentaResumen> comboVentas = new JComboBox<>(ventas.toArray(VentaResumen[]::new));
@@ -725,7 +735,7 @@ public class PanelFiados extends JPanel {
         formPie.add(error, BorderLayout.CENTER);
 
         JButton cancelar = new JButton("Cancelar");
-        JButton registrar = new JButton("Registrar devolución");
+        JButton registrar = Vistas.estiloPrincipal(new JButton("Registrar devolución"));
         JPanel botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 6));
         botones.add(cancelar);
         botones.add(registrar);
@@ -771,7 +781,8 @@ public class PanelFiados extends JPanel {
                 clientes.registrarDevolucion(vr.folio(), cantidades, motivo.getText());
                 dialogo.dispose();
                 refrescar();
-                estado.setText("Devolución registrada en Folio " + vr.folio() + " (" + Vistas.dinero(total) + ")");
+                Vistas.avisarExito("Devolución registrada en Folio " + vr.folio()
+                        + " (" + Vistas.dinero(total) + ")");
             } catch (RuntimeException ex) {
                 error.setText(ex.getMessage());
                 Toolkit.getDefaultToolkit().beep();
@@ -785,7 +796,7 @@ public class PanelFiados extends JPanel {
 
     private void estadoCuentaSeleccionado() {
         Cliente c = seleccionado();
-        if (c == null) { estado.setText("Seleccione un cliente"); return; }
+        if (c == null) { Vistas.avisarInfo("Seleccione un cliente de la tabla"); return; }
         abrirEstadoCuenta(c.id());
     }
 
@@ -793,7 +804,7 @@ public class PanelFiados extends JPanel {
         Cliente inicial = clientes.buscarPorId(clienteId);
         if (inicial == null) return;
         Window dueño = SwingUtilities.getWindowAncestor(this);
-        JDialog dialogo = new JDialog(dueño, "Estado de cuenta - " + inicial.nombre(),
+        JDialog dialogo = new JDialog(dueño, "Cuenta y productos - " + inicial.nombre(),
                 Dialog.ModalityType.APPLICATION_MODAL);
 
         JLabel cabecera = new JLabel();
@@ -809,13 +820,17 @@ public class PanelFiados extends JPanel {
         Vistas.configurarTabla(tMov, false, 150, 115, 65, 290, 105, 105, 125);
 
         List<MovimientoCuenta> movs = new ArrayList<>();
-        tMov.setDefaultRenderer(Object.class, renderCuenta(movs));
-        tMov.setDefaultRenderer(Number.class, renderCuenta(movs));
-        tMov.setDefaultRenderer(Long.class, renderCuenta(movs));
+        DefaultTableCellRenderer render = renderCuenta(movs);
+        tMov.setDefaultRenderer(Object.class, render);
+        tMov.setDefaultRenderer(Number.class, render);
+        tMov.setDefaultRenderer(Long.class, render);
 
         JButton btnVerProductos = new JButton("Ver productos");
-        JButton btnAnularAbono = new JButton("Anular abono");
-        JButton btnAnularAjuste = new JButton("Anular ajuste");
+        btnVerProductos.setToolTipText("Ver los artículos de la venta fiada o devolución seleccionada");
+        JButton btnAnularAbono = Vistas.estiloPeligro(new JButton("Anular abono"));
+        btnAnularAbono.setToolTipText("Anular el abono seleccionado (el saldo del cliente volverá a subir)");
+        JButton btnAnularAjuste = Vistas.estiloPeligro(new JButton("Anular ajuste"));
+        btnAnularAjuste.setToolTipText("Anular la deuda previa o pérdida seleccionada");
         JButton btnCerrar = new JButton("Cerrar");
         btnVerProductos.setEnabled(false);
         btnAnularAbono.setEnabled(false);

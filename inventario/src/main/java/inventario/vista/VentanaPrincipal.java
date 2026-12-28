@@ -9,32 +9,50 @@ public class VentanaPrincipal extends JFrame {
     private static final int INACTIVIDAD_MS = 3 * 60 * 1000;
     private final CardLayout cartas = new CardLayout();
     private final JPanel contenido = new JPanel(cartas);
+    private final CardLayout cartasBarra = new CardLayout();
+    private final JPanel barraModo = new JPanel(cartasBarra);
+    private final BannerAviso banner = new BannerAviso();
     private final Timer inactividad = new Timer(INACTIVIDAD_MS, e -> mostrarVendedor());
 
     public VentanaPrincipal(AuthService auth, JPanel productos, JPanel ventas) {
         super("Inventario de la tienda");
         DialogosAcceso acceso = new DialogosAcceso(auth);
+        Vistas.registrarBanner(banner);
 
         setIconImages(Vistas.iconosApp());
-        JButton entrar = new JButton("Entrar como admin");
+
+        JButton entrar = new JButton("Modo administrador");
+        entrar.setToolTipText("Abrir opciones de dueño: productos, historial, inventario, fiados y cortes");
         entrar.addActionListener(e -> {
             try {
                 mostrarAdmin(); // TEMPORAL: sin contraseña, solo para pruebas
             // if (acceso.pedirAcceso(this)) mostrarAdmin();
             } catch (RuntimeException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage());
+                Vistas.avisarError(ex.getMessage());
             }
         });
         JButton salir = new JButton("Volver a ventas");
+        salir.setToolTipText("Cerrar el modo administrador y regresar a la pantalla de ventas");
         salir.addActionListener(e -> mostrarVendedor());
 
-        JPanel vendedor = panel("", entrar);
-        vendedor.add(ventas, BorderLayout.CENTER);
-        contenido.add(vendedor, "vendedor");
-        JPanel admin = panel("", salir);
-        admin.add(productos, BorderLayout.CENTER);
-        contenido.add(admin, "admin");
-        add(contenido);
+        JPanel btnEntrarWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 5));
+        btnEntrarWrap.add(entrar);
+        JPanel btnSalirWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 5));
+        btnSalirWrap.add(salir);
+        barraModo.add(btnEntrarWrap, "vendedor");
+        barraModo.add(btnSalirWrap, "admin");
+
+        JPanel norte = new JPanel();
+        norte.setLayout(new BoxLayout(norte, BoxLayout.Y_AXIS));
+        norte.add(barraModo);
+        norte.add(banner);
+
+        contenido.add(ventas, "vendedor");
+        contenido.add(productos, "admin");
+
+        setLayout(new BorderLayout());
+        add(norte, BorderLayout.NORTH);
+        add(contenido, BorderLayout.CENTER);
 
         inactividad.setRepeats(false);
         Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
@@ -47,25 +65,20 @@ public class VentanaPrincipal extends JFrame {
         setLocationRelativeTo(null);
     }
 
-    private JPanel panel(String titulo, JButton boton) {
-        JPanel p = new JPanel(new BorderLayout());
-        JPanel barra = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        barra.add(boton);
-        p.add(barra, BorderLayout.NORTH);
-        p.add(new JLabel(titulo, SwingConstants.CENTER), BorderLayout.CENTER);
-        return p;
-    }
-
     private void mostrarAdmin() {
+        banner.ocultar();
+        cartasBarra.show(barraModo, "admin");
         cartas.show(contenido, "admin");
         inactividad.restart();
     }
 
-    private void mostrarVendedor() {
+    public void mostrarVendedor() {
         inactividad.stop();
+        banner.ocultar();
         // cierra las ventanas emergentes del admin, que pueden mostrar costos
         for (Window w : Window.getWindows())
             if (w instanceof JDialog && w.isShowing()) w.dispose();
+        cartasBarra.show(barraModo, "vendedor");
         cartas.show(contenido, "vendedor");
     }
 }

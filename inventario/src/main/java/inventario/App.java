@@ -1,12 +1,14 @@
 package inventario;
 
 import com.formdev.flatlaf.FlatLightLaf;
+import inventario.modelo.Cliente;
 import inventario.repositorio.*;
 import inventario.seguridad.Pbkdf2Hasher;
 import inventario.servicio.*;
 import inventario.vista.*;
 import java.awt.Font;
 import java.nio.file.*;
+import java.util.function.Consumer;
 import javax.swing.*;
 
 /** Único lugar donde se crean y conectan las piezas. */
@@ -30,17 +32,26 @@ public class App {
                 SqliteCorteRepository cortesRepo = new SqliteCorteRepository(bd);
                 CorteService corteService = new CorteService(cortesRepo);
 
+                VentanaPrincipal[] refVentana = {null};
+                PanelVentas pantallaVentas = new PanelVentas(productos, ventas, clientes);
+                JTabbedPane tabsVendedor = new JTabbedPane();
+                Consumer<Cliente> alFiarCliente = c -> {
+                    if (refVentana[0] != null) refVentana[0].mostrarVendedor();
+                    tabsVendedor.setSelectedComponent(pantallaVentas);
+                    pantallaVentas.prepararFiado(c);
+                };
+
                 JTabbedPane admin = new JTabbedPane();
                 admin.addTab("Productos", new PanelProductos(productos, movimientos));
                 admin.addTab("Ventas y ganancias", new PanelHistorial(
                         new HistorialService(new SqliteHistorialRepository(bd))));
                 admin.addTab("Entradas y mermas", new PanelMovimientos(productos, movimientos));
-                admin.addTab("Fiados", new PanelFiados(clientes, abonos, corteService::hayAbierta, true));
+                admin.addTab("Fiados", new PanelFiados(clientes, abonos, corteService::hayAbierta,
+                        alFiarCliente, true));
                 admin.addTab("Cortes de caja", new PanelCortes(new ReporteCorteService(cortesRepo)));
 
-                PanelVentas pantallaVentas = new PanelVentas(productos, ventas, clientes);
-                PanelFiados fiadosVendedor = new PanelFiados(clientes, abonos, corteService::hayAbierta, false);
-                JTabbedPane tabsVendedor = new JTabbedPane();
+                PanelFiados fiadosVendedor = new PanelFiados(clientes, abonos, corteService::hayAbierta,
+                        alFiarCliente, false);
                 tabsVendedor.addTab("Ventas", pantallaVentas);
                 tabsVendedor.addTab("Fiados", fiadosVendedor);
 
@@ -53,7 +64,9 @@ public class App {
 
                 JPanel marco = new JPanel(new java.awt.BorderLayout());
                 marco.add(admin);
-                new VentanaPrincipal(auth, marco, vendedor).setVisible(true);
+                VentanaPrincipal ventana = new VentanaPrincipal(auth, marco, vendedor);
+                refVentana[0] = ventana;
+                ventana.setVisible(true);
             } catch (Exception e) {
                 JOptionPane.showMessageDialog(null, "No se pudo abrir el sistema:\n" + e.getMessage());
             }

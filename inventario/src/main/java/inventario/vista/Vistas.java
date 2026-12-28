@@ -6,6 +6,7 @@ import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Set;
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import javax.swing.event.*;
 import javax.swing.table.*;
 
@@ -14,6 +15,66 @@ final class Vistas {
     static final Color AGOTADO = new Color(255, 200, 200);
     static final Color STOCK_BAJO = new Color(255, 240, 175);
     static final int ALTURA_FILA = 27;
+
+    private static BannerAviso banner;
+
+    static void registrarBanner(BannerAviso b) { banner = b; }
+
+    static void avisarExito(String mensaje) {
+        if (banner != null) banner.mostrarExito(mensaje);
+    }
+
+    static void avisarError(String mensaje) {
+        if (banner != null) banner.mostrarError(mensaje);
+        else Toolkit.getDefaultToolkit().beep();
+    }
+
+    static void avisarInfo(String mensaje) {
+        if (banner != null) banner.mostrarInfo(mensaje);
+    }
+
+    static JButton estiloPrincipal(JButton b) {
+        b.putClientProperty("FlatLaf.style",
+                "background:#0F766E; foreground:#FFFFFF; hoverBackground:#0D655E; "
+                        + "pressedBackground:#0A524C; borderColor:#0F766E; focusedBorderColor:#14B8A6; font:bold");
+        return b;
+    }
+
+    static JButton estiloDestacado(JButton b) {
+        b.putClientProperty("FlatLaf.style",
+                "background:#15803D; foreground:#FFFFFF; hoverBackground:#166534; "
+                        + "pressedBackground:#14532D; borderColor:#15803D; focusedBorderColor:#22C55E; font:bold");
+        return b;
+    }
+
+    static JButton estiloPositivo(JButton b) {
+        b.putClientProperty("FlatLaf.style",
+                "background:#DCFCE7; foreground:#166534; hoverBackground:#BBF7D0; "
+                        + "borderColor:#86EFAC; font:bold");
+        return b;
+    }
+
+    static JButton estiloPeligro(JButton b) {
+        b.putClientProperty("FlatLaf.style",
+                "background:#FEE2E2; foreground:#991B1B; hoverBackground:#FECACA; "
+                        + "borderColor:#FCA5A5");
+        return b;
+    }
+
+    static JSeparator separadorVertical() {
+        JSeparator sep = new JSeparator(SwingConstants.VERTICAL);
+        sep.setPreferredSize(new Dimension(2, 26));
+        return sep;
+    }
+
+    static void estilizarInsignia(JLabel l, Color fondo, Color texto, Color borde) {
+        l.setOpaque(true);
+        l.setBackground(fondo);
+        l.setForeground(texto);
+        l.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(borde, 1),
+                new EmptyBorder(3, 9, 3, 9)));
+    }
 
     static DefaultTableModel modelo(String... columnas) {
         return new DefaultTableModel(columnas, 0) {

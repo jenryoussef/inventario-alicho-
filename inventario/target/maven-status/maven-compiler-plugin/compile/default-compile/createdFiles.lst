@@ -19,6 +19,8 @@ inventario\servicio\AuthService.class
 inventario\vista\PanelFiados$7.class
 inventario\vista\Vistas$3.class
 inventario\App.class
+inventario\vista\PanelMovimientos$3.class
+inventario\vista\BannerAviso.class
 inventario\CargaPrueba.class
 inventario\modelo\LineaVenta.class
 inventario\repositorio\CorteRepository.class
@@ -26,6 +28,7 @@ inventario\repositorio\SqliteHistorialRepository$1Restante.class
 inventario\vista\Formulario.class
 inventario\vista\PanelVentas$1.class
 inventario\vista\PanelHistorial$1.class
+inventario\vista\PanelMovimientos$FiltroTipo.class
 inventario\repositorio\ReporteCorteRepository.class
 inventario\vista\PanelProductos$1.class
 inventario\vista\PanelVentas$5.class
@@ -65,6 +68,7 @@ inventario\modelo\Recibo.class
 inventario\modelo\CorteCaja.class
 inventario\modelo\Administrador.class
 inventario\servicio\ProductoService.class
+inventario\vista\PanelMovimientos$4.class
 inventario\repositorio\AdminRepository.class
 inventario\vista\PanelCortes.class
 inventario\vista\PanelFiados$1.class
@@ -76,6 +80,7 @@ inventario\vista\PanelProductos.class
 inventario\modelo\DetalleVenta.class
 inventario\vista\PanelFiados.class
 inventario\vista\PanelHistorial.class
+inventario\vista\PanelMovimientos$5.class
 inventario\repositorio\BaseDatos.class
 inventario\repositorio\SqliteCorteRepository.class
 inventario\vista\PanelVentas$3.class

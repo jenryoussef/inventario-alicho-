@@ -31,12 +31,22 @@ public class PanelHistorial extends JPanel {
         setBorder(new EmptyBorder(6, 6, 6, 6));
 
         JButton consultar = new JButton("Consultar"), hoy = new JButton("Hoy"), semana = new JButton("7 días"),
-                mes = new JButton("Este mes"), detalle = new JButton("Ver detalle"),
-                anular = new JButton("Anular venta");
-        JPanel arriba = new JPanel(new FlowLayout(FlowLayout.LEFT));
+                mes = new JButton("Este mes"), detalle = new JButton("Ver productos"),
+                anular = Vistas.estiloPeligro(new JButton("Anular venta"));
+        consultar.setToolTipText("Buscar ventas entre las fechas indicadas");
+        hoy.setToolTipText("Mostrar las ventas de hoy");
+        semana.setToolTipText("Mostrar las ventas de los últimos 7 días");
+        mes.setToolTipText("Mostrar las ventas desde el primer día del mes");
+        detalle.setToolTipText("Ver productos, precios y ganancias de la venta");
+        anular.setToolTipText("Anular la venta completa y devolver sus productos al inventario");
+
+        JPanel arriba = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
         for (JComponent c : new JComponent[]{new JLabel("Desde:"), desde, new JLabel("Hasta:"), hasta,
-                consultar, hoy, semana, mes, detalle, anular})
+                consultar, hoy, semana, mes})
             arriba.add(c);
+        arriba.add(Vistas.separadorVertical());
+        arriba.add(detalle);
+        arriba.add(anular);
         JPanel abajo = new JPanel(new GridLayout(0, 1, 0, 2));
         resumen.setFont(resumen.getFont().deriveFont(Font.BOLD));
         ganancias.setFont(ganancias.getFont().deriveFont(Font.BOLD));
@@ -102,15 +112,13 @@ public class PanelHistorial extends JPanel {
             totales.forEach((m, t) -> texto.append(m).append(": ").append(Vistas.dinero(t)).append("    "));
             metodos.setText(texto.toString());
         } catch (RuntimeException e) {
-            resumen.setText(e.getMessage());
-            ganancias.setText(" ");
-            metodos.setText(" ");
+            Vistas.avisarError(e.getMessage());
         }
     }
 
     private VentaResumen seleccionada() {
         int f = tabla.getSelectedRow();
-        if (f < 0) { resumen.setText("Seleccione una venta"); return null; }
+        if (f < 0) { Vistas.avisarInfo("Seleccione una venta"); return null; }
         return visibles.get(tabla.convertRowIndexToModel(f));
     }
 
@@ -134,7 +142,7 @@ public class PanelHistorial extends JPanel {
                             + (v.cliente().isEmpty() ? "" : " - Cliente: " + v.cliente()),
                     JOptionPane.PLAIN_MESSAGE);
         } catch (RuntimeException e) {
-            resumen.setText(e.getMessage());
+            Vistas.avisarError(e.getMessage());
         }
     }
 
@@ -146,8 +154,9 @@ public class PanelHistorial extends JPanel {
         try {
             servicio.anular(v.folio(), motivo);
             refrescar();
+            Vistas.avisarExito("Venta anulada: Folio " + v.folio());
         } catch (RuntimeException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage());
+            Vistas.avisarError(e.getMessage());
         }
     }
 }

@@ -101,30 +101,6 @@ public class SqliteClienteRepository implements ClienteRepository {
     }
 
     @Override
-    public long obtenerLimiteDefecto() {
-        try (Connection c = bd.conectar();
-             PreparedStatement p = c.prepareStatement(
-                     "SELECT valor FROM configuracion WHERE clave = 'limite_fiado_defecto'");
-             ResultSet r = p.executeQuery()) {
-            return r.next() ? Long.parseLong(r.getString(1)) : 0L;
-        } catch (SQLException e) {
-            throw new IllegalStateException("No se pudo leer el límite por defecto", e);
-        }
-    }
-
-    @Override
-    public void guardarLimiteDefecto(long limiteCentavos) {
-        try (Connection c = bd.conectar()) {
-            Sql.ejecutar(c, """
-                INSERT INTO configuracion(clave, valor) VALUES ('limite_fiado_defecto', ?)
-                ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor""",
-                    String.valueOf(limiteCentavos));
-        } catch (SQLException e) {
-            throw new IllegalStateException("No se pudo guardar el límite por defecto", e);
-        }
-    }
-
-    @Override
     public long guardar(long id, String nombre, String telefono, String notas, Long limiteCredito) {
         try (Connection c = bd.conectar()) {
             if (id == 0) {

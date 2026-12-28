@@ -86,7 +86,6 @@ public class BaseDatos {
                 CREATE TABLE IF NOT EXISTS configuracion (
                   clave TEXT PRIMARY KEY,
                   valor TEXT NOT NULL)""");
-            s.execute("INSERT OR IGNORE INTO configuracion(clave, valor) VALUES ('limite_fiado_defecto', '0')");
             s.execute("""
                 CREATE TABLE IF NOT EXISTS clientes (
                   id INTEGER PRIMARY KEY,

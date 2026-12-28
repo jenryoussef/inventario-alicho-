@@ -19,7 +19,6 @@ public class PanelProductos extends JPanel {
     private final ProductoService servicio;
     private final MovimientoService movimientos;
     private final JTextField buscar = new JTextField(25);
-    private final JLabel estado = new JLabel(" ");
     private final JLabel leyendaAgotados = insignia(Vistas.AGOTADO);
     private final JLabel leyendaBajo = insignia(Vistas.STOCK_BAJO);
     private final DefaultTableModel modelo = Vistas.modeloTipado(
@@ -27,10 +26,10 @@ public class PanelProductos extends JPanel {
                     Long.class, Integer.class, Integer.class},
             "Código", "Nombre", "Categoría", "Costo", "Precio venta", "Ganancia", "Cantidad", "Stock mínimo");
     private final JTable tabla = new JTable(modelo);
-    private final JButton nuevo = botonGrande("+ Nuevo producto"),
-            editar = botonGrande("Editar"),
-            ajustar = botonGrande("Ajustar stock"),
-            alternar = botonGrande("Desactivar");
+    private final JButton nuevo = Vistas.estiloPrincipal(botonGrande("+ Nuevo producto")),
+            editar = botonGrande("Editar producto"),
+            ajustar = botonGrande("Ajustar inventario"),
+            alternar = Vistas.estiloPeligro(botonGrande("Desactivar producto"));
     private final JCheckBox soloBajo = new JCheckBox("Solo stock bajo"),
             verInactivos = new JCheckBox("Ver desactivados");
     private List<Producto> visibles = List.of();
@@ -42,9 +41,17 @@ public class PanelProductos extends JPanel {
         this.movimientos = movimientos;
         setBorder(new EmptyBorder(6, 6, 6, 6));
 
+        nuevo.setToolTipText("Agregar un nuevo producto al catálogo");
+        editar.setToolTipText("Modificar datos, precio o stock mínimo del producto seleccionado");
+        ajustar.setToolTipText("Registrar entrada de mercancía, merma o conteo físico");
+        alternar.setToolTipText("Ocultar este producto de Ventas sin borrar su historial");
+
         JPanel botones = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
-        for (JComponent c : new JComponent[]{nuevo, editar, ajustar, alternar})
-            botones.add(c);
+        botones.add(nuevo);
+        botones.add(editar);
+        botones.add(ajustar);
+        botones.add(Vistas.separadorVertical());
+        botones.add(alternar);
 
         JPanel filtros = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
         for (JComponent c : new JComponent[]{new JLabel("Buscar:"), buscar, soloBajo, verInactivos})
@@ -54,17 +61,13 @@ public class PanelProductos extends JPanel {
         arriba.add(botones);
         arriba.add(filtros);
 
-        JPanel leyenda = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+        JPanel leyenda = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
         leyenda.add(leyendaAgotados);
         leyenda.add(leyendaBajo);
 
-        JPanel pie = new JPanel(new BorderLayout(8, 4));
-        pie.add(leyenda, BorderLayout.NORTH);
-        pie.add(estado, BorderLayout.SOUTH);
-
         add(arriba, BorderLayout.NORTH);
         add(new JScrollPane(tabla), BorderLayout.CENTER);
-        add(pie, BorderLayout.SOUTH);
+        add(leyenda, BorderLayout.SOUTH);
 
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         Vistas.configurarTabla(tabla, true, 75, 300, 135, 95, 105, 95, 85, 105);
@@ -77,7 +80,12 @@ public class PanelProductos extends JPanel {
         soloBajo.addActionListener(e -> refrescar());
         verInactivos.addActionListener(e -> {
             boolean inactivos = verInactivos.isSelected();
-            alternar.setText(inactivos ? "Reactivar" : "Desactivar");
+            alternar.setText(inactivos ? "Reactivar producto" : "Desactivar producto");
+            alternar.setToolTipText(inactivos
+                    ? "Volver a habilitar este producto en el catálogo de Ventas"
+                    : "Ocultar este producto de Ventas sin borrar su historial");
+            if (inactivos) Vistas.estiloPositivo(alternar);
+            else Vistas.estiloPeligro(alternar);
             editar.setEnabled(!inactivos);
             ajustar.setEnabled(!inactivos);
             refrescar();
@@ -129,7 +137,7 @@ public class PanelProductos extends JPanel {
     private void editarSeleccionado() {
         Producto p = seleccionado();
         if (p == null) {
-            estado.setText("Seleccione un producto de la tabla");
+            Vistas.avisarInfo("Seleccione un producto de la tabla");
             return;
         }
         abrirFormulario(p);
@@ -166,7 +174,7 @@ public class PanelProductos extends JPanel {
 
         JLabel etiquetaCodigo = new JLabel("Código rápido");
         etiquetaCodigo.setToolTipText(TOOLTIP_CODIGO);
-        JLabel notaStock = new JLabel("<html><i>Para cambiar existencias, usa <b>Ajustar stock</b></i></html>");
+        JLabel notaStock = new JLabel("<html><i>Para cambiar existencias, usa <b>Ajustar inventario</b></i></html>");
         notaStock.setForeground(new Color(90, 95, 105));
 
         JPanel form = new JPanel(new GridBagLayout());
@@ -190,7 +198,7 @@ public class PanelProductos extends JPanel {
         error.setBorder(new EmptyBorder(0, 14, 4, 14));
 
         JButton cancelar = new JButton("Cancelar");
-        JButton guardar = new JButton(esEdicion ? "Guardar cambios" : "Guardar producto");
+        JButton guardar = Vistas.estiloPrincipal(new JButton(esEdicion ? "Guardar cambios" : "Guardar producto"));
         JPanel pie = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         pie.add(cancelar);
         pie.add(guardar);
@@ -223,7 +231,7 @@ public class PanelProductos extends JPanel {
                 ultimaCategoria = cat.trim();
                 dialogo.dispose();
                 refrescar();
-                estado.setText("Guardado: " + nom.trim());
+                Vistas.avisarExito("Producto guardado: " + nom.trim());
             } catch (RuntimeException ex) {
                 error.setText(ex.getMessage());
                 Toolkit.getDefaultToolkit().beep();
@@ -240,12 +248,12 @@ public class PanelProductos extends JPanel {
     private void abrirAjusteStock() {
         List<Producto> activos = servicio.buscar("");
         if (activos.isEmpty()) {
-            estado.setText("No hay productos activos para ajustar");
+            Vistas.avisarInfo("No hay productos activos para ajustar");
             return;
         }
         Producto inicial = seleccionado();
         Window dueño = SwingUtilities.getWindowAncestor(this);
-        JDialog dialogo = new JDialog(dueño, "Ajustar stock", Dialog.ModalityType.APPLICATION_MODAL);
+        JDialog dialogo = new JDialog(dueño, "Ajustar inventario", Dialog.ModalityType.APPLICATION_MODAL);
 
         JComboBox<Producto> comboProducto = new JComboBox<>(activos.toArray(Producto[]::new));
         comboProducto.setRenderer(new DefaultListCellRenderer() {
@@ -286,7 +294,7 @@ public class PanelProductos extends JPanel {
         error.setBorder(new EmptyBorder(0, 14, 4, 14));
 
         JButton cancelar = new JButton("Cancelar");
-        JButton registrar = new JButton("Registrar ajuste");
+        JButton registrar = Vistas.estiloPrincipal(new JButton("Registrar ajuste"));
         JPanel pie = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         pie.add(cancelar);
         pie.add(registrar);
@@ -315,7 +323,7 @@ public class PanelProductos extends JPanel {
                 movimientos.registrar(p.id(), t, n, campoMotivo.getText());
                 dialogo.dispose();
                 refrescar();
-                estado.setText("Stock actualizado: " + p.nombre());
+                Vistas.avisarExito("Stock actualizado: " + p.nombre());
             } catch (RuntimeException ex) {
                 error.setText(ex.getMessage());
                 Toolkit.getDefaultToolkit().beep();
@@ -359,7 +367,7 @@ public class PanelProductos extends JPanel {
     private void alternarEstado() {
         Producto p = seleccionado();
         if (p == null) {
-            estado.setText("Seleccione un producto de la tabla");
+            Vistas.avisarInfo("Seleccione un producto de la tabla");
             return;
         }
         boolean reactivar = verInactivos.isSelected();
@@ -371,9 +379,9 @@ public class PanelProductos extends JPanel {
             if (reactivar) servicio.reactivar(p);
             else servicio.quitar(p.id());
             refrescar();
-            estado.setText((reactivar ? "Reactivado: " : "Desactivado: ") + p.nombre());
+            Vistas.avisarExito((reactivar ? "Producto reactivado: " : "Producto desactivado: ") + p.nombre());
         } catch (RuntimeException e) {
-            estado.setText(e.getMessage());
+            Vistas.avisarError(e.getMessage());
         }
     }
 

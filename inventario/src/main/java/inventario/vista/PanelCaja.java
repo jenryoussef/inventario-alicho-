@@ -9,6 +9,14 @@ import javax.swing.*;
 
 /** Apertura y cierre de caja del vendedor. Nunca muestra cuánto debería haber. */
 public class PanelCaja extends JPanel {
+    private static final Color ABIERTA_BG = new Color(220, 252, 231);
+    private static final Color ABIERTA_FG = new Color(22, 101, 52);
+    private static final Color ABIERTA_BD = new Color(134, 239, 172);
+
+    private static final Color CERRADA_BG = new Color(254, 226, 226);
+    private static final Color CERRADA_FG = new Color(153, 27, 27);
+    private static final Color CERRADA_BD = new Color(252, 165, 165);
+
     private final CorteService servicio;
     private final JLabel estado = new JLabel();
     private final JButton boton = new JButton();
@@ -17,10 +25,12 @@ public class PanelCaja extends JPanel {
     private final Consumer<Boolean> alCambiar;
 
     public PanelCaja(CorteService servicio, BooleanSupplier ventaPendiente, Consumer<Boolean> alCambiar) {
-        super(new FlowLayout(FlowLayout.LEFT));
+        super(new FlowLayout(FlowLayout.LEFT, 10, 6));
         this.servicio = servicio;
         this.ventaPendiente = ventaPendiente;
         this.alCambiar = alCambiar;
+        estado.setFont(estado.getFont().deriveFont(Font.BOLD));
+        boton.setMargin(new Insets(5, 14, 5, 14));
         add(estado);
         add(boton);
         boton.addActionListener(e -> alternar());
@@ -31,7 +41,7 @@ public class PanelCaja extends JPanel {
         try {
             boolean abierta = servicio.hayAbierta();
             if (abierta && ventaPendiente.getAsBoolean()) {
-                JOptionPane.showMessageDialog(this, "Hay una venta sin cobrar. Cóbrela o vacíela antes de cerrar.");
+                Vistas.avisarInfo("Hay una venta sin cobrar en el carrito. Cóbrela o vacíela antes de cerrar.");
                 return;
             }
             String texto = JOptionPane.showInputDialog(this, abierta
@@ -44,9 +54,9 @@ public class PanelCaja extends JPanel {
                     "Confirmar", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
             if (abierta) servicio.cerrar(monto);
             else servicio.abrir(monto);
-            JOptionPane.showMessageDialog(this, abierta ? "Caja cerrada" : "Caja abierta");
+            Vistas.avisarExito(abierta ? "Caja cerrada" : "Caja abierta");
         } catch (RuntimeException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage());
+            Vistas.avisarError(e.getMessage());
         }
         actualizar();
     }
@@ -54,7 +64,17 @@ public class PanelCaja extends JPanel {
     private void actualizar() {
         boolean abierta = servicio.hayAbierta();
         estado.setText(abierta ? "Caja ABIERTA" : "Caja CERRADA");
-        boton.setText(abierta ? "Cerrar caja" : "Abrir caja");
+        if (abierta) {
+            Vistas.estilizarInsignia(estado, ABIERTA_BG, ABIERTA_FG, ABIERTA_BD);
+            boton.setText("Cerrar caja");
+            boton.setToolTipText("Contar el efectivo y cerrar el turno actual de caja");
+            Vistas.estiloPeligro(boton);
+        } else {
+            Vistas.estilizarInsignia(estado, CERRADA_BG, CERRADA_FG, CERRADA_BD);
+            boton.setText("Abrir caja");
+            boton.setToolTipText("Ingresar el efectivo inicial para comenzar a cobrar ventas y abonos");
+            Vistas.estiloPositivo(boton);
+        }
         alCambiar.accept(abierta);
     }
 }

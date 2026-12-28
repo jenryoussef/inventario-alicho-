@@ -25,17 +25,9 @@ public class ClienteService {
 
     public Cliente buscarPorId(long id) { return repo.buscarPorId(id); }
 
-    public long obtenerLimiteDefecto() { return repo.obtenerLimiteDefecto(); }
-
-    public void guardarLimiteDefecto(long limiteCentavos) {
-        if (limiteCentavos < 0)
-            throw new IllegalArgumentException("El límite por defecto no puede ser negativo");
-        repo.guardarLimiteDefecto(limiteCentavos);
-    }
-
-    /** El vendedor solo puede crear clientes nuevos con el límite por defecto. */
+    /** Todo cliente nuevo creado por el vendedor nace sin límite de crédito (NULL). */
     public long crearComoVendedor(String nombre, String telefono, String notas) {
-        return guardarInterno(0, nombre, telefono, notas, repo.obtenerLimiteDefecto());
+        return guardarInterno(0, nombre, telefono, notas, null);
     }
 
     /** Solo el administrador puede editar datos o elegir límite (null = sin límite). */

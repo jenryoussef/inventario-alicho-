@@ -29,7 +29,7 @@ public class PanelVentas extends JPanel {
     private final JComboBox<Cliente> comboCliente = new JComboBox<>();
     private final JPanel panelCliente = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
     private final JLabel lblDeudaCliente = new JLabel(), lblDispCliente = new JLabel();
-    private final JLabel total = new JLabel(), estado = new JLabel(" ");
+    private final JLabel total = new JLabel();
     private final DefaultTableModel modeloProductos = Vistas.modeloTipado(
             new Class<?>[]{String.class, String.class, String.class, Long.class, Integer.class},
             "Código", "Producto", "Categoría", "Precio venta", "Quedan");
@@ -41,7 +41,7 @@ public class PanelVentas extends JPanel {
     private List<Producto> visibles = List.of();
     private boolean cajaAbierta;
     private Recibo ultimo; // última venta desde que se abrió el programa
-    private final JButton botonCobrar = new JButton("Cobrar");
+    private final JButton botonCobrar = Vistas.estiloDestacado(new JButton("Cobrar venta"));
 
     public PanelVentas(ProductoService productos, VentaService ventas, ClienteService clientes) {
         super(new BorderLayout(8, 8));
@@ -50,8 +50,9 @@ public class PanelVentas extends JPanel {
         this.clientes = clientes;
         setBorder(new EmptyBorder(6, 6, 6, 6));
 
-        JPanel arriba = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        JButton agregar = new JButton("Agregar (Enter)");
+        JPanel arriba = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        JButton agregar = Vistas.estiloPrincipal(new JButton("Agregar al carrito (Enter)"));
+        agregar.setToolTipText("Agregar el producto seleccionado con la cantidad indicada");
         for (JComponent c : new JComponent[]{new JLabel("Buscar:"), buscar, new JLabel("Cantidad:"), cantidad, agregar})
             arriba.add(c);
 
@@ -59,11 +60,24 @@ public class PanelVentas extends JPanel {
         centro.add(seccion("1. Catálogo", tablaProductos));
         centro.add(seccion("2. Carrito actual", tablaCarrito));
 
-        JButton menos = new JButton("-1"), mas = new JButton("+1"), quitar = new JButton("Quitar del carrito"),
-                cancelar = new JButton("Cancelar venta"), verUltimo = new JButton("Último folio");
-        JPanel edicion = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        for (JComponent c : new JComponent[]{menos, mas, quitar, cancelar, verUltimo})
-            edicion.add(c);
+        JButton menos = new JButton("-1"), mas = new JButton("+1"),
+                quitar = new JButton("Quitar producto"),
+                vaciar = Vistas.estiloPeligro(new JButton("Vaciar carrito")),
+                verUltimo = new JButton("Ver último recibo");
+        menos.setToolTipText("Restar 1 unidad a la línea seleccionada");
+        mas.setToolTipText("Sumar 1 unidad a la línea seleccionada");
+        quitar.setToolTipText("Quitar la línea seleccionada del carrito");
+        vaciar.setToolTipText("Quitar todos los productos del carrito actual (no anula ventas ya cobradas)");
+        verUltimo.setToolTipText("Mostrar el resumen de la última venta registrada en esta sesión");
+
+        JPanel edicion = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        edicion.add(menos);
+        edicion.add(mas);
+        edicion.add(quitar);
+        edicion.add(Vistas.separadorVertical());
+        edicion.add(vaciar);
+        edicion.add(Vistas.separadorVertical());
+        edicion.add(verUltimo);
 
         comboCliente.setRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i,
@@ -73,7 +87,8 @@ public class PanelVentas extends JPanel {
             }
         });
         comboCliente.setPreferredSize(new Dimension(210, comboCliente.getPreferredSize().height));
-        JButton nuevoCliente = new JButton("+ Nuevo cliente");
+        JButton nuevoCliente = Vistas.estiloPrincipal(new JButton("+ Nuevo cliente"));
+        nuevoCliente.setToolTipText("Registrar un nuevo cliente sin límite para poder fiarle de inmediato");
         lblDeudaCliente.setFont(lblDeudaCliente.getFont().deriveFont(Font.BOLD));
         lblDispCliente.setFont(lblDispCliente.getFont().deriveFont(Font.BOLD));
         for (JComponent c : new JComponent[]{new JLabel("Cliente:"), buscarCliente, comboCliente,
@@ -81,7 +96,8 @@ public class PanelVentas extends JPanel {
             panelCliente.add(c);
         panelCliente.setVisible(false);
 
-        JPanel cobro = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        botonCobrar.setMargin(new Insets(7, 16, 7, 16));
+        JPanel cobro = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
         for (JComponent c : new JComponent[]{total, metodo, new JLabel("Recibido:"), recibido, botonCobrar})
             cobro.add(c);
         JPanel abajo = new JPanel();
@@ -89,9 +105,6 @@ public class PanelVentas extends JPanel {
         abajo.add(edicion);
         abajo.add(panelCliente);
         abajo.add(cobro);
-        JPanel filaEstado = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        filaEstado.add(estado);
-        abajo.add(filaEstado);
 
         add(arriba, BorderLayout.NORTH);
         add(centro, BorderLayout.CENTER);
@@ -130,14 +143,15 @@ public class PanelVentas extends JPanel {
             if (creado != null) {
                 buscarCliente.setText("");
                 cargarClientes(creado.id());
-                estado.setText("Cliente creado: " + creado.nombre());
+                Vistas.avisarExito("Cliente creado: " + creado.nombre());
             }
         });
         quitar.addActionListener(e -> {
             int f = tablaCarrito.getSelectedRow();
             if (f >= 0) { carrito.remove(f); mostrarCarrito(); }
+            else Vistas.avisarInfo("Seleccione un producto del carrito");
         });
-        cancelar.addActionListener(e -> cancelarVenta());
+        vaciar.addActionListener(e -> vaciarCarrito());
         mas.addActionListener(e -> cambiarCantidad(true));
         menos.addActionListener(e -> cambiarCantidad(false));
         verUltimo.addActionListener(e -> mostrarUltimo());
@@ -177,7 +191,15 @@ public class PanelVentas extends JPanel {
     public void setCajaAbierta(boolean abierta) {
         cajaAbierta = abierta;
         botonCobrar.setEnabled(abierta);
-        estado.setText(abierta ? " " : "Caja cerrada: ábrala para poder cobrar");
+    }
+
+    /** Prepara la pantalla para registrar un fiado al cliente indicado. */
+    public void prepararFiado(Cliente cliente) {
+        buscarCliente.setText("");
+        metodo.setSelectedItem("Fiado");
+        cargarClientes(cliente.id());
+        buscar.requestFocusInWindow();
+        Vistas.avisarInfo("Cliente seleccionado para fiado: " + cliente.nombre());
     }
 
     private void actualizarModoPago() {
@@ -186,7 +208,10 @@ public class PanelVentas extends JPanel {
         recibido.setEnabled(efectivo);
         if (!efectivo) recibido.setText("");
         panelCliente.setVisible(fiado);
-        botonCobrar.setText(fiado ? "Registrar fiado" : "Cobrar");
+        botonCobrar.setText(fiado ? "Registrar fiado" : "Cobrar venta");
+        botonCobrar.setToolTipText(fiado
+                ? "Registrar la venta a crédito para el cliente seleccionado"
+                : "Finalizar y registrar la venta actual");
         if (fiado) {
             Cliente sel = (Cliente) comboCliente.getSelectedItem();
             cargarClientes(sel != null ? sel.id() : null);
@@ -246,7 +271,6 @@ public class PanelVentas extends JPanel {
             cantidad.setText("1");
             buscar.setText("");
             buscar.requestFocusInWindow();
-            estado.setText(" ");
         } catch (RuntimeException e) {
             avisar(e.getMessage());
         }
@@ -293,7 +317,7 @@ public class PanelVentas extends JPanel {
             mostrarCarrito();
             refrescar();
             cargarClientes(clienteSel != null ? clienteSel.id() : null);
-            estado.setText((fiado ? "Fiado registrado. Folio " : "Venta registrada. Folio ") + folio);
+            Vistas.avisarExito((fiado ? "Fiado registrado. Folio " : "Venta registrada. Folio ") + folio);
             if (fiado) {
                 JOptionPane.showMessageDialog(this,
                         "<html>Folio " + folio
@@ -323,12 +347,12 @@ public class PanelVentas extends JPanel {
         }
     }
 
-    private void cancelarVenta() {
-        if (carrito.isEmpty() || JOptionPane.showConfirmDialog(this, "¿Cancelar toda la venta?",
-                "Cancelar venta", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+    private void vaciarCarrito() {
+        if (carrito.isEmpty() || JOptionPane.showConfirmDialog(this, "¿Vaciar todos los productos del carrito?",
+                "Vaciar carrito", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
         carrito.clear();
         mostrarCarrito();
-        estado.setText(" ");
+        Vistas.avisarInfo("Carrito vaciado");
     }
 
     private void cambiarCantidad(boolean sumar) {
@@ -339,7 +363,6 @@ public class PanelVentas extends JPanel {
             else ventas.restarUno(carrito, f);
             mostrarCarrito();
             tablaCarrito.setRowSelectionInterval(f, f); // permite pulsar varias veces seguidas
-            estado.setText(" ");
         } catch (RuntimeException e) {
             avisar(e.getMessage());
         }
@@ -391,7 +414,6 @@ public class PanelVentas extends JPanel {
     }
 
     private void avisar(String mensaje) {
-        estado.setText(mensaje);
-        Toolkit.getDefaultToolkit().beep();
+        Vistas.avisarError(mensaje);
     }
 }

@@ -7,8 +7,6 @@ import java.util.Map;
 public interface ClienteRepository {
     List<Cliente> listar(boolean soloInactivos);
     Cliente buscarPorId(long id);
-    long obtenerLimiteDefecto();
-    void guardarLimiteDefecto(long limiteCentavos);
     /** id = 0 inserta; id > 0 actualiza. limiteCredito null = sin límite. */
     long guardar(long id, String nombre, String telefono, String notas, Long limiteCredito);
     void desactivar(long id);
