@@ -15,6 +15,7 @@ public class VentanaPrincipal extends JFrame {
         super("Inventario de la tienda");
         DialogosAcceso acceso = new DialogosAcceso(auth);
 
+        setIconImages(Vistas.iconosApp());
         JButton entrar = new JButton("Entrar como admin");
         entrar.addActionListener(e -> {
             try {
@@ -24,7 +25,7 @@ public class VentanaPrincipal extends JFrame {
                 JOptionPane.showMessageDialog(this, ex.getMessage());
             }
         });
-        JButton salir = new JButton("Salir del modo admin");
+        JButton salir = new JButton("Volver a ventas");
         salir.addActionListener(e -> mostrarVendedor());
 
         JPanel vendedor = panel("", entrar);

@@ -3,6 +3,7 @@ package inventario.vista;
 import inventario.modelo.CorteCaja;
 import inventario.servicio.ReporteCorteService;
 import java.awt.*;
+import java.util.Set;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
@@ -14,7 +15,10 @@ public class PanelCortes extends JPanel {
     public PanelCortes(ReporteCorteService servicio) {
         super(new BorderLayout());
         this.servicio = servicio;
-        add(new JScrollPane(new JTable(modelo)), BorderLayout.CENTER);
+        JTable tabla = new JTable(modelo);
+        Vistas.configurarTabla(tabla, true, 155, 155, 105, 105, 105, 105, 100);
+        Vistas.aplicarRender(tabla, Vistas.renderColumna(Set.of(), Set.of(2, 3, 4, 5), null));
+        add(new JScrollPane(tabla), BorderLayout.CENTER);
         Vistas.alMostrar(this, this::refrescar);
     }
 

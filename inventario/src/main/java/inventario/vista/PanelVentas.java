@@ -9,7 +9,9 @@ import java.awt.*;
 import java.awt.event.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import javax.swing.event.*;
 import javax.swing.table.DefaultTableModel;
 
@@ -21,8 +23,12 @@ public class PanelVentas extends JPanel {
             recibido = new JTextField(8);
     private final JComboBox<String> metodo = new JComboBox<>(new String[]{"Efectivo", "Transferencia", "Tarjeta"});
     private final JLabel total = new JLabel(), estado = new JLabel(" ");
-    private final DefaultTableModel modeloProductos = modelo("Código", "Producto", "Categoría", "Precio", "Quedan");
-    private final DefaultTableModel modeloCarrito = modelo("Producto", "Cantidad", "Precio", "Subtotal");
+    private final DefaultTableModel modeloProductos = Vistas.modeloTipado(
+            new Class<?>[]{String.class, String.class, String.class, Long.class, Integer.class},
+            "Código", "Producto", "Categoría", "Precio venta", "Quedan");
+    private final DefaultTableModel modeloCarrito = Vistas.modeloTipado(
+            new Class<?>[]{String.class, Integer.class, Long.class, Long.class},
+            "Producto", "Cantidad", "Precio", "Subtotal");
     private final JTable tablaProductos = new JTable(modeloProductos), tablaCarrito = new JTable(modeloCarrito);
     private final List<LineaVenta> carrito = new ArrayList<>();
     private List<Producto> visibles = List.of();
@@ -34,20 +40,21 @@ public class PanelVentas extends JPanel {
         super(new BorderLayout(8, 8));
         this.productos = productos;
         this.ventas = ventas;
+        setBorder(new EmptyBorder(6, 6, 6, 6));
 
         JPanel arriba = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton agregar = new JButton("Agregar (Enter)");
         for (JComponent c : new JComponent[]{new JLabel("Buscar:"), buscar, new JLabel("Cantidad:"), cantidad, agregar})
             arriba.add(c);
 
-        JPanel centro = new JPanel(new GridLayout(2, 1, 0, 8));
-        centro.add(new JScrollPane(tablaProductos));
-        centro.add(new JScrollPane(tablaCarrito));
+        JPanel centro = new JPanel(new GridLayout(2, 1, 0, 10));
+        centro.add(seccion("1. Catálogo", tablaProductos));
+        centro.add(seccion("2. Carrito actual", tablaCarrito));
 
-        JButton menos = new JButton("-1"), mas = new JButton("+1"), quitar = new JButton("Quitar línea"),
-                vaciar = new JButton("Vaciar"), verUltimo = new JButton("Último folio");
+        JButton menos = new JButton("-1"), mas = new JButton("+1"), quitar = new JButton("Quitar del carrito"),
+                cancelar = new JButton("Cancelar venta"), verUltimo = new JButton("Último folio");
         JPanel edicion = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        for (JComponent c : new JComponent[]{menos, mas, quitar, vaciar, verUltimo})
+        for (JComponent c : new JComponent[]{menos, mas, quitar, cancelar, verUltimo})
             edicion.add(c);
         JPanel cobro = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         for (JComponent c : new JComponent[]{total, metodo, new JLabel("Recibido:"), recibido, botonCobrar})
@@ -62,7 +69,14 @@ public class PanelVentas extends JPanel {
         add(abajo, BorderLayout.SOUTH);
 
         tablaProductos.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        Vistas.configurarTabla(tablaProductos, true, 75, 300, 140, 105, 85);
+        Vistas.aplicarRender(tablaProductos, Vistas.renderColumna(Set.of(3), Set.of(4),
+                filaModelo -> visibles.get(filaModelo).cantidad() == 0 ? Vistas.AGOTADO : null));
+
         tablaCarrito.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        Vistas.configurarTabla(tablaCarrito, false, 320, 90, 105, 115);
+        Vistas.aplicarRender(tablaCarrito, Vistas.renderColumna(Set.of(2, 3), Set.of(1), null));
+
         agregar.addActionListener(e -> agregar());
         buscar.addActionListener(e -> agregar());
         cantidad.addActionListener(e -> agregar());
@@ -80,7 +94,7 @@ public class PanelVentas extends JPanel {
             int f = tablaCarrito.getSelectedRow();
             if (f >= 0) { carrito.remove(f); mostrarCarrito(); }
         });
-        vaciar.addActionListener(e -> vaciar());
+        cancelar.addActionListener(e -> cancelarVenta());
         mas.addActionListener(e -> cambiarCantidad(true));
         menos.addActionListener(e -> cambiarCantidad(false));
         verUltimo.addActionListener(e -> mostrarUltimo());
@@ -102,6 +116,15 @@ public class PanelVentas extends JPanel {
         mostrarCarrito();
     }
 
+    private static JPanel seccion(String titulo, JTable tabla) {
+        JPanel p = new JPanel(new BorderLayout(0, 4));
+        JLabel l = new JLabel(titulo);
+        l.setFont(l.getFont().deriveFont(Font.BOLD));
+        p.add(l, BorderLayout.NORTH);
+        p.add(new JScrollPane(tabla), BorderLayout.CENTER);
+        return p;
+    }
+
     public boolean hayVentaPendiente() { return !carrito.isEmpty(); }
 
     public void setCajaAbierta(boolean abierta) {
@@ -120,8 +143,9 @@ public class PanelVentas extends JPanel {
     private void agregar() {
         if (visibles.isEmpty()) { avisar("No se encontró ningún producto"); return; }
         int f = Math.max(tablaProductos.getSelectedRow(), 0); // sin selección: el primero
+        Producto elegido = visibles.get(tablaProductos.convertRowIndexToModel(f));
         try {
-            ventas.agregar(carrito, visibles.get(f), ProductoService.entero(cantidad.getText(), "Cantidad"));
+            ventas.agregar(carrito, elegido, ProductoService.entero(cantidad.getText(), "Cantidad"));
             mostrarCarrito();
             cantidad.setText("1");
             buscar.setText("");
@@ -142,7 +166,7 @@ public class PanelVentas extends JPanel {
             if (esEfectivo() && !carrito.isEmpty())
                 vuelto = ventas.cambio(suma, ProductoService.centavos(recibido.getText(), "Recibido"));
             if (!carrito.isEmpty() && JOptionPane.showConfirmDialog(this,
-                    "¿Cobrar " + PanelProductos.dinero(suma) + "?", "Confirmar venta",
+                    "¿Cobrar " + Vistas.dinero(suma) + "?", "Confirmar venta",
                     JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
             String forma = (String) metodo.getSelectedItem();
             List<LineaVenta> vendidas = List.copyOf(carrito);
@@ -156,8 +180,8 @@ public class PanelVentas extends JPanel {
             mostrarCarrito();
             refrescar();
             estado.setText("Venta registrada. Folio " + folio);
-            JOptionPane.showMessageDialog(this, "<html>Folio " + folio + "<br>Total: " + PanelProductos.dinero(suma)
-                    + "<br><br><span style='font-size:32px'><b>Cambio: " + PanelProductos.dinero(vuelto)
+            JOptionPane.showMessageDialog(this, "<html>Folio " + folio + "<br>Total: " + Vistas.dinero(suma)
+                    + "<br><br><span style='font-size:32px'><b>Cambio: " + Vistas.dinero(vuelto)
                     + "</b></span></html>", "Venta registrada", JOptionPane.INFORMATION_MESSAGE);
             buscar.requestFocusInWindow();
         } catch (RuntimeException e) {
@@ -168,9 +192,9 @@ public class PanelVentas extends JPanel {
         }
     }
 
-    private void vaciar() {
-        if (carrito.isEmpty() || JOptionPane.showConfirmDialog(this, "¿Borrar toda la venta?", "Vaciar",
-                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+    private void cancelarVenta() {
+        if (carrito.isEmpty() || JOptionPane.showConfirmDialog(this, "¿Cancelar toda la venta?",
+                "Cancelar venta", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
         carrito.clear();
         mostrarCarrito();
         estado.setText(" ");
@@ -192,19 +216,24 @@ public class PanelVentas extends JPanel {
 
     private void mostrarUltimo() {
         if (ultimo == null) { avisar("Aún no hay ventas desde que se abrió el programa"); return; }
-        DefaultTableModel detalle = modelo("Producto", "Cantidad", "Precio", "Subtotal");
+        DefaultTableModel detalle = Vistas.modeloTipado(
+                new Class<?>[]{String.class, Integer.class, Long.class, Long.class},
+                "Producto", "Cantidad", "Precio", "Subtotal");
         for (LineaVenta l : ultimo.lineas()) detalle.addRow(fila(l));
-        JScrollPane lista = new JScrollPane(new JTable(detalle));
-        lista.setPreferredSize(new Dimension(450, 200));
-        String pie = ultimo.metodo() + "   Total: " + PanelProductos.dinero(ultimo.total())
-                + "   Cambio: " + PanelProductos.dinero(ultimo.cambio());
+        JTable tDetalle = new JTable(detalle);
+        Vistas.configurarTabla(tDetalle, false, 220, 75, 90, 95);
+        Vistas.aplicarRender(tDetalle, Vistas.renderColumna(Set.of(2, 3), Set.of(1), null));
+        JScrollPane lista = new JScrollPane(tDetalle);
+        lista.setPreferredSize(new Dimension(480, 220));
+        String pie = ultimo.metodo() + "   Total: " + Vistas.dinero(ultimo.total())
+                + "   Cambio: " + Vistas.dinero(ultimo.cambio());
         JOptionPane.showMessageDialog(this, new Object[]{lista, pie}, "Folio " + ultimo.folio(),
                 JOptionPane.PLAIN_MESSAGE);
     }
 
     private static Object[] fila(LineaVenta l) {
         return new Object[]{l.producto().nombre(), l.cantidad(),
-                PanelProductos.dinero(l.producto().precio()), PanelProductos.dinero(l.subtotal())};
+                l.producto().precio(), l.subtotal()};
     }
 
     private boolean esEfectivo() { return metodo.getSelectedIndex() == 0; }
@@ -214,23 +243,17 @@ public class PanelVentas extends JPanel {
         modeloProductos.setRowCount(0);
         for (Producto p : visibles)
             modeloProductos.addRow(new Object[]{p.codigo(), p.nombre(), p.categoria(),
-                    PanelProductos.dinero(p.precio()), p.cantidad()});
+                    p.precio(), p.cantidad()});
     }
 
     private void mostrarCarrito() {
         modeloCarrito.setRowCount(0);
         for (LineaVenta l : carrito) modeloCarrito.addRow(fila(l));
-        total.setText("TOTAL: " + PanelProductos.dinero(ventas.total(carrito)));
+        total.setText("TOTAL: " + Vistas.dinero(ventas.total(carrito)));
     }
 
     private void avisar(String mensaje) {
         estado.setText(mensaje);
         Toolkit.getDefaultToolkit().beep();
-    }
-
-    private static DefaultTableModel modelo(String... columnas) {
-        return new DefaultTableModel(columnas, 0) {
-            @Override public boolean isCellEditable(int f, int c) { return false; }
-        };
     }
 }

@@ -1,77 +1,85 @@
 package inventario.vista;
 
 import inventario.modelo.Producto;
+import inventario.modelo.TipoMovimiento;
+import inventario.servicio.MovimientoService;
 import inventario.servicio.ProductoService;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.List;
+import java.util.Set;
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import javax.swing.event.*;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 public class PanelProductos extends JPanel {
-    private static final Color AGOTADO = new Color(255, 190, 190), BAJO = new Color(255, 240, 170);
+    private static final String TOOLTIP_CODIGO = "3 o 4 números para buscar más rápido en caja";
 
     private final ProductoService servicio;
-    private final JTextField nombre = new JTextField(), costo = new JTextField(), precio = new JTextField(),
-            cantidad = new JTextField(), minimo = new JTextField("0"), codigo = new JTextField(),
-            buscar = new JTextField(25);
-    private final JComboBox<String> categoria = new JComboBox<>();
+    private final MovimientoService movimientos;
+    private final JTextField buscar = new JTextField(25);
     private final JLabel estado = new JLabel(" ");
-    private final DefaultTableModel modelo =
-            Vistas.modelo("Código", "Nombre", "Categoría", "Costo", "Precio", "Cantidad", "Mínimo");
+    private final JLabel leyendaAgotados = insignia(Vistas.AGOTADO);
+    private final JLabel leyendaBajo = insignia(Vistas.STOCK_BAJO);
+    private final DefaultTableModel modelo = Vistas.modeloTipado(
+            new Class<?>[]{String.class, String.class, String.class, Long.class, Long.class,
+                    Long.class, Integer.class, Integer.class},
+            "Código", "Nombre", "Categoría", "Costo", "Precio venta", "Ganancia", "Cantidad", "Stock mínimo");
     private final JTable tabla = new JTable(modelo);
-    private final JButton guardar = new JButton("Guardar (Enter)"), alternar = new JButton("Desactivar");
+    private final JButton nuevo = botonGrande("+ Nuevo producto"),
+            editar = botonGrande("Editar"),
+            ajustar = botonGrande("Ajustar stock"),
+            alternar = botonGrande("Desactivar");
     private final JCheckBox soloBajo = new JCheckBox("Solo stock bajo"),
             verInactivos = new JCheckBox("Ver desactivados");
     private List<Producto> visibles = List.of();
-    private long editando, ultimoNuevo;
-    private String nombreUltimo = "";
+    private String ultimaCategoria = "";
 
-    public PanelProductos(ProductoService servicio) {
+    public PanelProductos(ProductoService servicio, MovimientoService movimientos) {
         super(new BorderLayout(8, 8));
         this.servicio = servicio;
-        categoria.setEditable(true);
+        this.movimientos = movimientos;
+        setBorder(new EmptyBorder(6, 6, 6, 6));
 
-        JPanel campos = new JPanel(new GridLayout(0, 7, 6, 6));
-        for (String t : new String[]{"Nombre", "Categoría", "Costo", "Precio", "Cantidad", "Mínimo",
-                "Código (opcional)"})
-            campos.add(new JLabel(t));
-        for (JComponent c : new JComponent[]{nombre, categoria, costo, precio, cantidad, minimo, codigo})
-            campos.add(c);
-
-        JButton nuevo = new JButton("Limpiar (Esc)"), deshacer = new JButton("Deshacer último");
-        JPanel botones = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        for (JComponent c : new JComponent[]{guardar, nuevo, deshacer, alternar})
+        JPanel botones = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        for (JComponent c : new JComponent[]{nuevo, editar, ajustar, alternar})
             botones.add(c);
-        JPanel filtros = new JPanel(new FlowLayout(FlowLayout.LEFT));
+
+        JPanel filtros = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
         for (JComponent c : new JComponent[]{new JLabel("Buscar:"), buscar, soloBajo, verInactivos})
             filtros.add(c);
 
-        JPanel arriba = new JPanel(new GridLayout(0, 1));
-        arriba.add(campos);
+        JPanel arriba = new JPanel(new GridLayout(0, 1, 0, 2));
         arriba.add(botones);
         arriba.add(filtros);
+
+        JPanel leyenda = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+        leyenda.add(leyendaAgotados);
+        leyenda.add(leyendaBajo);
+
+        JPanel pie = new JPanel(new BorderLayout(8, 4));
+        pie.add(leyenda, BorderLayout.NORTH);
+        pie.add(estado, BorderLayout.SOUTH);
+
         add(arriba, BorderLayout.NORTH);
         add(new JScrollPane(tabla), BorderLayout.CENTER);
-        add(estado, BorderLayout.SOUTH);
+        add(pie, BorderLayout.SOUTH);
 
-        guardar.addActionListener(e -> guardar());
-        for (JTextField c : new JTextField[]{nombre, costo, precio, cantidad, minimo, codigo,
-                (JTextField) categoria.getEditor().getEditorComponent()})
-            c.addActionListener(e -> guardar());
-        nuevo.addActionListener(e -> limpiar());
-        getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "limpiar");
-        getActionMap().put("limpiar", new AbstractAction() {
-            @Override public void actionPerformed(ActionEvent e) { limpiar(); }
-        });
-        deshacer.addActionListener(e -> deshacer());
+        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        Vistas.configurarTabla(tabla, true, 75, 300, 135, 95, 105, 95, 85, 105);
+        Vistas.aplicarRender(tabla, Vistas.renderColumna(Set.of(3, 4, 5), Set.of(6, 7), this::colorFila));
+
+        nuevo.addActionListener(e -> abrirFormulario(null));
+        editar.addActionListener(e -> editarSeleccionado());
+        ajustar.addActionListener(e -> abrirAjusteStock());
         alternar.addActionListener(e -> alternarEstado());
         soloBajo.addActionListener(e -> refrescar());
         verInactivos.addActionListener(e -> {
-            alternar.setText(verInactivos.isSelected() ? "Reactivar" : "Desactivar");
-            limpiar();
+            boolean inactivos = verInactivos.isSelected();
+            alternar.setText(inactivos ? "Reactivar" : "Desactivar");
+            editar.setEnabled(!inactivos);
+            ajustar.setEnabled(!inactivos);
             refrescar();
         });
         buscar.getDocument().addDocumentListener(new DocumentListener() {
@@ -79,128 +87,294 @@ public class PanelProductos extends JPanel {
             public void removeUpdate(DocumentEvent e) { refrescar(); }
             public void changedUpdate(DocumentEvent e) { refrescar(); }
         });
-        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tabla.setDefaultRenderer(Object.class, resaltado());
         tabla.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && tabla.getSelectedRow() >= 0 && !verInactivos.isSelected())
-                    editar(visibles.get(tabla.getSelectedRow()));
+                if (e.getClickCount() == 2 && !verInactivos.isSelected())
+                    editarSeleccionado();
             }
         });
-        Vistas.alMostrar(this, this::actualizar);
-        actualizar();
+        Vistas.alMostrar(this, this::refrescar);
+        refrescar();
     }
 
-    /** Rojo: sin existencias. Amarillo: en el mínimo o por debajo. */
-    private DefaultTableCellRenderer resaltado() {
-        return new DefaultTableCellRenderer() {
-            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean sel,
-                    boolean foco, int fila, int col) {
-                super.getTableCellRendererComponent(t, v, sel, foco, fila, col);
-                if (!sel) {
-                    Producto p = visibles.get(fila);
-                    setBackground(!p.stockBajo() ? t.getBackground() : p.cantidad() == 0 ? AGOTADO : BAJO);
-                    setForeground(p.stockBajo() ? Color.BLACK : t.getForeground());
-                }
-                return this;
-            }
-        };
+    private static JButton botonGrande(String texto) {
+        JButton b = new JButton(texto);
+        b.setMargin(new Insets(7, 14, 7, 14));
+        return b;
     }
 
-    private void guardar() {
-        try {
-            String nom = nombre.getText();
-            String cat = String.valueOf(categoria.getEditor().getItem());
-            long co = ProductoService.centavos(costo.getText(), "Costo");
-            long pr = ProductoService.centavos(precio.getText(), "Precio");
-            int ca = ProductoService.entero(cantidad.getText(), "Cantidad");
-            int mi = ProductoService.entero(minimo.getText(), "Mínimo");
-            if (pr < co && JOptionPane.showConfirmDialog(this, "El precio es menor que el costo. ¿Guardar así?",
-                    "Revise", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
-            long id = servicio.guardar(new Producto(editando, nom, cat, co, pr, ca, mi, codigo.getText()));
-            if (editando == 0) {
-                ultimoNuevo = id;
-                nombreUltimo = nom.trim();
-            }
-            limpiar();
-            cargarCategorias(cat);
-            refrescar();
-            estado.setText("Guardado: " + nom.trim());
-        } catch (RuntimeException e) {
-            estado.setText(e.getMessage()); // no se borra lo escrito
-            Toolkit.getDefaultToolkit().beep();
+    private static JLabel insignia(Color fondo) {
+        JLabel l = new JLabel(" ");
+        l.setOpaque(true);
+        l.setBackground(fondo);
+        l.setForeground(Color.BLACK);
+        l.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(fondo.darker(), 1),
+                new EmptyBorder(3, 8, 3, 8)));
+        return l;
+    }
+
+    private Color colorFila(int filaModelo) {
+        Producto p = visibles.get(filaModelo);
+        if (!p.stockBajo()) return null;
+        return p.cantidad() == 0 ? Vistas.AGOTADO : Vistas.STOCK_BAJO;
+    }
+
+    private Producto seleccionado() {
+        int f = tabla.getSelectedRow();
+        if (f < 0) return null;
+        return visibles.get(tabla.convertRowIndexToModel(f));
+    }
+
+    private void editarSeleccionado() {
+        Producto p = seleccionado();
+        if (p == null) {
+            estado.setText("Seleccione un producto de la tabla");
+            return;
         }
+        abrirFormulario(p);
+    }
+
+    private void abrirFormulario(Producto existente) {
+        boolean esEdicion = existente != null;
+        Window dueño = SwingUtilities.getWindowAncestor(this);
+        JDialog dialogo = new JDialog(dueño, esEdicion ? "Editar producto" : "Nuevo producto",
+                Dialog.ModalityType.APPLICATION_MODAL);
+
+        JTextField nombre = new JTextField(18);
+        JComboBox<String> categoria = new JComboBox<>();
+        categoria.setEditable(true);
+        servicio.categorias().forEach(categoria::addItem);
+        JTextField codigo = new JTextField(18);
+        codigo.setToolTipText(TOOLTIP_CODIGO);
+        JTextField minimo = new JTextField(esEdicion ? String.valueOf(existente.minimo()) : "0", 18);
+        JTextField costo = new JTextField(18);
+        JTextField precio = new JTextField(18);
+        JTextField cantidad = new JTextField(18);
+
+        if (esEdicion) {
+            nombre.setText(existente.nombre());
+            categoria.setSelectedItem(existente.categoria());
+            codigo.setText(existente.codigo());
+            costo.setText(dinero(existente.costo()));
+            precio.setText(dinero(existente.precio()));
+            cantidad.setText(String.valueOf(existente.cantidad()));
+            cantidad.setEnabled(false);
+        } else {
+            categoria.setSelectedItem(ultimaCategoria);
+        }
+
+        JLabel etiquetaCodigo = new JLabel("Código rápido");
+        etiquetaCodigo.setToolTipText(TOOLTIP_CODIGO);
+        JLabel notaStock = new JLabel("<html><i>Para cambiar existencias, usa <b>Ajustar stock</b></i></html>");
+        notaStock.setForeground(new Color(90, 95, 105));
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBorder(new EmptyBorder(12, 14, 6, 14));
+        agregarPar(form, 0, 0, new JLabel("Nombre"), nombre);
+        agregarPar(form, 0, 1, new JLabel("Categoría"), categoria);
+        agregarPar(form, 0, 2, etiquetaCodigo, codigo);
+        agregarPar(form, 0, 3, new JLabel("Stock mínimo"), minimo);
+
+        agregarPar(form, 1, 0, new JLabel("Costo"), costo);
+        agregarPar(form, 1, 1, new JLabel("Precio venta"), precio);
+        agregarPar(form, 1, 2, new JLabel("Cantidad"), cantidad);
+        GridBagConstraints gcNota = gbc(1, 6);
+        gcNota.gridheight = 2;
+        gcNota.anchor = GridBagConstraints.WEST;
+        gcNota.insets = new Insets(6, 14, 4, 4);
+        form.add(notaStock, gcNota);
+
+        JLabel error = new JLabel(" ");
+        error.setForeground(new Color(185, 28, 28));
+        error.setBorder(new EmptyBorder(0, 14, 4, 14));
+
+        JButton cancelar = new JButton("Cancelar");
+        JButton guardar = new JButton(esEdicion ? "Guardar cambios" : "Guardar producto");
+        JPanel pie = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
+        pie.add(cancelar);
+        pie.add(guardar);
+
+        JPanel inferior = new JPanel(new BorderLayout());
+        inferior.add(error, BorderLayout.NORTH);
+        inferior.add(pie, BorderLayout.SOUTH);
+
+        dialogo.setLayout(new BorderLayout(0, 4));
+        dialogo.add(form, BorderLayout.CENTER);
+        dialogo.add(inferior, BorderLayout.SOUTH);
+        dialogo.getRootPane().setDefaultButton(guardar);
+        cerrarConEscape(dialogo);
+
+        cancelar.addActionListener(e -> dialogo.dispose());
+        guardar.addActionListener(e -> {
+            try {
+                String nom = nombre.getText();
+                String cat = String.valueOf(categoria.getEditor().getItem());
+                long co = ProductoService.centavos(costo.getText(), "Costo");
+                long pr = ProductoService.centavos(precio.getText(), "Precio venta");
+                int ca = ProductoService.entero(cantidad.getText(), "Cantidad");
+                int mi = ProductoService.entero(minimo.getText(), "Stock mínimo");
+                if (pr < co && JOptionPane.showConfirmDialog(dialogo,
+                        "El precio venta es menor que el costo. ¿Guardar así?", "Revise",
+                        JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+                    return;
+                long id = esEdicion ? existente.id() : 0;
+                servicio.guardar(new Producto(id, nom, cat, co, pr, ca, mi, codigo.getText()));
+                ultimaCategoria = cat.trim();
+                dialogo.dispose();
+                refrescar();
+                estado.setText("Guardado: " + nom.trim());
+            } catch (RuntimeException ex) {
+                error.setText(ex.getMessage());
+                Toolkit.getDefaultToolkit().beep();
+            }
+        });
+
+        dialogo.pack();
+        dialogo.setResizable(false);
+        dialogo.setLocationRelativeTo(dueño);
+        nombre.requestFocusInWindow();
+        dialogo.setVisible(true);
+    }
+
+    private void abrirAjusteStock() {
+        List<Producto> activos = servicio.buscar("");
+        if (activos.isEmpty()) {
+            estado.setText("No hay productos activos para ajustar");
+            return;
+        }
+        Producto inicial = seleccionado();
+        Window dueño = SwingUtilities.getWindowAncestor(this);
+        JDialog dialogo = new JDialog(dueño, "Ajustar stock", Dialog.ModalityType.APPLICATION_MODAL);
+
+        JComboBox<Producto> comboProducto = new JComboBox<>(activos.toArray(Producto[]::new));
+        comboProducto.setRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i,
+                    boolean s, boolean f) {
+                String texto = v instanceof Producto p ? p.nombre() + " (quedan " + p.cantidad() + ")" : "";
+                return super.getListCellRendererComponent(l, texto, i, s, f);
+            }
+        });
+        if (inicial != null) {
+            for (int i = 0; i < activos.size(); i++) {
+                if (activos.get(i).id() == inicial.id()) {
+                    comboProducto.setSelectedIndex(i);
+                    break;
+                }
+            }
+        }
+
+        JComboBox<TipoMovimiento> comboTipo = new JComboBox<>(TipoMovimiento.values());
+        JTextField campoCantidad = new JTextField(18);
+        JTextField campoMotivo = new JTextField(18);
+        JLabel notaAjuste = new JLabel("<html><i>En <b>AJUSTE</b>, escriba la cantidad real contada</i></html>");
+        notaAjuste.setForeground(new Color(90, 95, 105));
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBorder(new EmptyBorder(12, 14, 6, 14));
+        agregarPar(form, 0, 0, new JLabel("Producto"), comboProducto);
+        agregarPar(form, 0, 1, new JLabel("Tipo de movimiento"), comboTipo);
+        agregarPar(form, 1, 0, new JLabel("Cantidad"), campoCantidad);
+        agregarPar(form, 1, 1, new JLabel("Motivo"), campoMotivo);
+        GridBagConstraints gcNota = gbc(0, 4);
+        gcNota.gridwidth = 2;
+        gcNota.insets = new Insets(6, 4, 2, 4);
+        form.add(notaAjuste, gcNota);
+
+        JLabel error = new JLabel(" ");
+        error.setForeground(new Color(185, 28, 28));
+        error.setBorder(new EmptyBorder(0, 14, 4, 14));
+
+        JButton cancelar = new JButton("Cancelar");
+        JButton registrar = new JButton("Registrar ajuste");
+        JPanel pie = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
+        pie.add(cancelar);
+        pie.add(registrar);
+
+        JPanel inferior = new JPanel(new BorderLayout());
+        inferior.add(error, BorderLayout.NORTH);
+        inferior.add(pie, BorderLayout.SOUTH);
+
+        dialogo.setLayout(new BorderLayout(0, 4));
+        dialogo.add(form, BorderLayout.CENTER);
+        dialogo.add(inferior, BorderLayout.SOUTH);
+        dialogo.getRootPane().setDefaultButton(registrar);
+        cerrarConEscape(dialogo);
+
+        cancelar.addActionListener(e -> dialogo.dispose());
+        registrar.addActionListener(e -> {
+            try {
+                Producto p = (Producto) comboProducto.getSelectedItem();
+                if (p == null) throw new IllegalArgumentException("Elija un producto");
+                TipoMovimiento t = (TipoMovimiento) comboTipo.getSelectedItem();
+                int n = ProductoService.entero(campoCantidad.getText(), "Cantidad");
+                if (JOptionPane.showConfirmDialog(dialogo,
+                        t + " de " + n + " en " + p.nombre() + ". ¿Confirmar?", "Revise",
+                        JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+                    return;
+                movimientos.registrar(p.id(), t, n, campoMotivo.getText());
+                dialogo.dispose();
+                refrescar();
+                estado.setText("Stock actualizado: " + p.nombre());
+            } catch (RuntimeException ex) {
+                error.setText(ex.getMessage());
+                Toolkit.getDefaultToolkit().beep();
+            }
+        });
+
+        dialogo.pack();
+        dialogo.setResizable(false);
+        dialogo.setLocationRelativeTo(dueño);
+        if (inicial != null) campoCantidad.requestFocusInWindow();
+        dialogo.setVisible(true);
+    }
+
+    private static void agregarPar(JPanel panel, int col, int filaPar, JLabel etiqueta, JComponent campo) {
+        GridBagConstraints gcLbl = gbc(col, filaPar * 2);
+        gcLbl.insets = new Insets(4, col == 0 ? 4 : 14, 2, 4);
+        panel.add(etiqueta, gcLbl);
+
+        GridBagConstraints gcCampo = gbc(col, filaPar * 2 + 1);
+        gcCampo.insets = new Insets(0, col == 0 ? 4 : 14, 8, 4);
+        panel.add(campo, gcCampo);
+    }
+
+    private static GridBagConstraints gbc(int x, int y) {
+        GridBagConstraints gc = new GridBagConstraints();
+        gc.gridx = x;
+        gc.gridy = y;
+        gc.fill = GridBagConstraints.HORIZONTAL;
+        gc.anchor = GridBagConstraints.WEST;
+        gc.weightx = 1.0;
+        return gc;
+    }
+
+    private static void cerrarConEscape(JDialog dialogo) {
+        dialogo.getRootPane().registerKeyboardAction(
+                e -> dialogo.dispose(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
 
     private void alternarEstado() {
-        int f = tabla.getSelectedRow();
-        if (f < 0) { estado.setText("Seleccione un producto de la tabla"); return; }
-        Producto p = visibles.get(f);
+        Producto p = seleccionado();
+        if (p == null) {
+            estado.setText("Seleccione un producto de la tabla");
+            return;
+        }
         boolean reactivar = verInactivos.isSelected();
         String accion = reactivar ? "Reactivar" : "Desactivar";
         if (JOptionPane.showConfirmDialog(this, "¿" + accion + " " + p.nombre() + "?", "Confirmar",
-                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+            return;
         try {
             if (reactivar) servicio.reactivar(p);
             else servicio.quitar(p.id());
-            limpiar();
-            actualizar();
+            refrescar();
             estado.setText((reactivar ? "Reactivado: " : "Desactivado: ") + p.nombre());
         } catch (RuntimeException e) {
             estado.setText(e.getMessage());
         }
-    }
-
-    private void editar(Producto p) {
-        editando = p.id();
-        nombre.setText(p.nombre());
-        categoria.setSelectedItem(p.categoria());
-        costo.setText(dinero(p.costo()));
-        precio.setText(dinero(p.precio()));
-        cantidad.setText(String.valueOf(p.cantidad()));
-        cantidad.setEnabled(false); // las existencias se ajustan en Inventario (Kardex)
-        minimo.setText(String.valueOf(p.minimo()));
-        codigo.setText(p.codigo());
-        guardar.setText("Actualizar (Enter)");
-        nombre.requestFocusInWindow();
-    }
-
-    /** Conserva la categoría para cargar varios productos seguidos. */
-    private void limpiar() {
-        editando = 0;
-        for (JTextField c : new JTextField[]{nombre, costo, precio, cantidad, codigo}) c.setText("");
-        minimo.setText("0");
-        cantidad.setEnabled(true);
-        guardar.setText("Guardar (Enter)");
-        estado.setText(" ");
-        nombre.requestFocusInWindow();
-    }
-
-    private void deshacer() {
-        if (ultimoNuevo == 0) { estado.setText("No hay nada que deshacer"); return; }
-        if (JOptionPane.showConfirmDialog(this, "¿Deshacer el alta de " + nombreUltimo + "?", "Confirmar",
-                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
-        try {
-            servicio.deshacerAlta(ultimoNuevo);
-            ultimoNuevo = 0;
-            limpiar();
-            actualizar();
-            estado.setText("Se quitó: " + nombreUltimo);
-        } catch (RuntimeException e) {
-            estado.setText(e.getMessage());
-        }
-    }
-
-    private void actualizar() {
-        Object actual = categoria.getEditor().getItem();
-        cargarCategorias(actual == null ? "" : actual.toString());
-        refrescar();
-    }
-
-    private void cargarCategorias(String actual) {
-        categoria.removeAllItems();
-        servicio.categorias().forEach(categoria::addItem);
-        categoria.setSelectedItem(actual.trim());
     }
 
     private void refrescar() {
@@ -208,12 +382,20 @@ public class PanelProductos extends JPanel {
                 ? servicio.buscarInactivos(buscar.getText()) : servicio.buscar(buscar.getText());
         visibles = soloBajo.isSelected() ? lista.stream().filter(Producto::stockBajo).toList() : lista;
         modelo.setRowCount(0);
-        for (Producto p : visibles)
-            modelo.addRow(new Object[]{p.codigo(), p.nombre(), p.categoria(), dinero(p.costo()),
-                    dinero(p.precio()), p.cantidad(), p.minimo()});
+        int agotados = 0, bajo = 0;
+        for (Producto p : lista) {
+            if (p.cantidad() == 0) agotados++;
+            else if (p.stockBajo()) bajo++;
+        }
+        leyendaAgotados.setText("Rojo: Agotados (" + agotados + ")");
+        leyendaBajo.setText("Amarillo: Stock bajo (" + bajo + ")");
+        for (Producto p : visibles) {
+            modelo.addRow(new Object[]{p.codigo(), p.nombre(), p.categoria(), p.costo(),
+                    p.precio(), p.precio() - p.costo(), p.cantidad(), p.minimo()});
+        }
     }
 
     static String dinero(long c) {
-        return String.format("%s%d,%02d", c < 0 ? "-" : "", Math.abs(c) / 100, Math.abs(c) % 100);
+        return Vistas.dinero(c);
     }
 }

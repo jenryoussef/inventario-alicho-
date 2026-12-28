@@ -8,6 +8,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
@@ -16,8 +17,9 @@ public class PanelHistorial extends JPanel {
     private final JTextField desde = new JTextField(LocalDate.now().toString(), 10),
             hasta = new JTextField(LocalDate.now().toString(), 10);
     private final JLabel resumen = new JLabel(" "), metodos = new JLabel(" ");
-    private final DefaultTableModel modelo =
-            Vistas.modelo("Folio", "Fecha", "Método", "Estado", "Total", "Ganancia");
+    private final DefaultTableModel modelo = Vistas.modeloTipado(
+            new Class<?>[]{Long.class, String.class, String.class, String.class, Long.class, Long.class},
+            "Folio", "Fecha", "Método", "Estado", "Total", "Ganancia");
     private final JTable tabla = new JTable(modelo);
     private List<VentaResumen> visibles = List.of();
 
@@ -39,6 +41,8 @@ public class PanelHistorial extends JPanel {
         add(abajo, BorderLayout.SOUTH);
 
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        Vistas.configurarTabla(tabla, true, 75, 160, 110, 100, 110, 110);
+        Vistas.aplicarRender(tabla, Vistas.renderColumna(Set.of(4, 5), Set.of(0), null));
         tabla.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2) verDetalle();
@@ -66,7 +70,7 @@ public class PanelHistorial extends JPanel {
             modelo.setRowCount(0);
             for (VentaResumen v : visibles)
                 modelo.addRow(new Object[]{v.folio(), v.fecha(), v.metodo(), v.estado(),
-                        PanelProductos.dinero(v.total()), PanelProductos.dinero(v.ganancia())});
+                        v.total(), v.ganancia()});
             var totales = servicio.porMetodo(visibles);
             long vendido = totales.values().stream().mapToLong(Long::longValue).sum();
             resumen.setText("Vendido: " + PanelProductos.dinero(vendido)
@@ -83,20 +87,23 @@ public class PanelHistorial extends JPanel {
     private VentaResumen seleccionada() {
         int f = tabla.getSelectedRow();
         if (f < 0) { resumen.setText("Seleccione una venta"); return null; }
-        return visibles.get(f);
+        return visibles.get(tabla.convertRowIndexToModel(f));
     }
 
     private void verDetalle() {
         VentaResumen v = seleccionada();
         if (v == null) return;
         try {
-            DefaultTableModel lineas =
-                    Vistas.modelo("Producto", "Cantidad", "Precio", "Costo", "Subtotal", "Ganancia");
+            DefaultTableModel lineas = Vistas.modeloTipado(
+                    new Class<?>[]{String.class, Integer.class, Long.class, Long.class, Long.class, Long.class},
+                    "Producto", "Cantidad", "Precio", "Costo", "Subtotal", "Ganancia");
             for (DetalleVenta d : servicio.detalle(v.folio()))
-                lineas.addRow(new Object[]{d.producto(), d.cantidad(), PanelProductos.dinero(d.precio()),
-                        PanelProductos.dinero(d.costo()), PanelProductos.dinero(d.subtotal()),
-                        PanelProductos.dinero(d.ganancia())});
-            JScrollPane lista = new JScrollPane(new JTable(lineas));
+                lineas.addRow(new Object[]{d.producto(), d.cantidad(), d.precio(),
+                        d.costo(), d.subtotal(), d.ganancia()});
+            JTable tDetalle = new JTable(lineas);
+            Vistas.configurarTabla(tDetalle, false, 220, 75, 90, 90, 95, 95);
+            Vistas.aplicarRender(tDetalle, Vistas.renderColumna(Set.of(2, 3, 4, 5), Set.of(1), null));
+            JScrollPane lista = new JScrollPane(tDetalle);
             lista.setPreferredSize(new Dimension(650, 250));
             JOptionPane.showMessageDialog(this, lista,
                     "Folio " + v.folio() + " - " + v.fecha() + " - " + v.estado(), JOptionPane.PLAIN_MESSAGE);

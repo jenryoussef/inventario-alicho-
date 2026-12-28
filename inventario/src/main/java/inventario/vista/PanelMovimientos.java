@@ -4,6 +4,7 @@ import inventario.modelo.*;
 import inventario.servicio.*;
 import java.awt.*;
 import java.time.LocalDate;
+import java.util.Set;
 import javax.swing.*;
 import javax.swing.event.*;
 import javax.swing.table.DefaultTableModel;
@@ -19,7 +20,10 @@ public class PanelMovimientos extends JPanel {
     private final JComboBox<String> filtroTipo =
             new JComboBox<>(new String[]{"Todos", "ENTRADA", "MERMA", "AJUSTE", "VENTA", "ANULACION"});
     private final JLabel estado = new JLabel(" ");
-    private final DefaultTableModel modelo = Vistas.modelo("Fecha", "Producto", "Tipo", "Cantidad", "Motivo");
+    private final DefaultTableModel modelo = Vistas.modeloTipado(
+            new Class<?>[]{String.class, String.class, String.class, Integer.class, String.class},
+            "Fecha", "Producto", "Tipo", "Cantidad", "Motivo");
+    private final JTable tabla = new JTable(modelo);
 
     public PanelMovimientos(ProductoService productos, MovimientoService servicio) {
         super(new BorderLayout(8, 8));
@@ -51,8 +55,10 @@ public class PanelMovimientos extends JPanel {
         arriba.add(datos);
         arriba.add(filtro);
 
+        Vistas.configurarTabla(tabla, true, 155, 240, 100, 85, 240);
+        Vistas.aplicarRender(tabla, Vistas.renderColumna(Set.of(), Set.of(3), null));
         add(arriba, BorderLayout.NORTH);
-        add(new JScrollPane(new JTable(modelo)), BorderLayout.CENTER);
+        add(new JScrollPane(tabla), BorderLayout.CENTER);
         add(estado, BorderLayout.SOUTH);
 
         buscar.getDocument().addDocumentListener(new DocumentListener() {
