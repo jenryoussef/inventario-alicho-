@@ -18,7 +18,7 @@ public class PanelMovimientos extends JPanel {
     private final JComboBox<Producto> producto = new JComboBox<>();
     private final JComboBox<TipoMovimiento> tipo = new JComboBox<>(TipoMovimiento.values());
     private final JComboBox<String> filtroTipo =
-            new JComboBox<>(new String[]{"Todos", "ENTRADA", "MERMA", "AJUSTE", "VENTA", "ANULACION"});
+            new JComboBox<>(new String[]{"Todos", "ENTRADA", "MERMA", "AJUSTE", "VENTA", "ANULACION", "DEVOLUCION"});
     private final JLabel estado = new JLabel(" ");
     private final DefaultTableModel modelo = Vistas.modeloTipado(
             new Class<?>[]{String.class, String.class, String.class, Integer.class, String.class},

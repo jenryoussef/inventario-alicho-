@@ -80,6 +80,61 @@ public class BaseDatos {
             if (!existeColumna(s, "productos", "codigo"))
                 s.execute("ALTER TABLE productos ADD COLUMN codigo TEXT");
             s.execute("CREATE UNIQUE INDEX IF NOT EXISTS codigo_activo ON productos(codigo) WHERE activo = 1");
+
+            // ===== Módulo de Fiados (migración segura) =====
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS configuracion (
+                  clave TEXT PRIMARY KEY,
+                  valor TEXT NOT NULL)""");
+            s.execute("INSERT OR IGNORE INTO configuracion(clave, valor) VALUES ('limite_fiado_defecto', '0')");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS clientes (
+                  id INTEGER PRIMARY KEY,
+                  nombre TEXT NOT NULL,
+                  telefono TEXT NOT NULL DEFAULT '',
+                  notas TEXT NOT NULL DEFAULT '',
+                  limite_credito INTEGER CHECK (limite_credito IS NULL OR limite_credito >= 0),
+                  activo INTEGER NOT NULL DEFAULT 1)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS abonos (
+                  id INTEGER PRIMARY KEY,
+                  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+                  fecha TEXT NOT NULL,
+                  monto INTEGER NOT NULL CHECK (monto > 0),
+                  metodo TEXT NOT NULL CHECK (metodo IN ('Efectivo','Transferencia','Tarjeta')),
+                  corte_id INTEGER REFERENCES cortes_caja(id),
+                  nota TEXT NOT NULL DEFAULT '',
+                  estado TEXT NOT NULL DEFAULT 'COMPLETADO' CHECK (estado IN ('COMPLETADO','ANULADO')),
+                  motivo_anulacion TEXT NOT NULL DEFAULT '')""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS ajustes_cuenta (
+                  id INTEGER PRIMARY KEY,
+                  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+                  fecha TEXT NOT NULL,
+                  tipo TEXT NOT NULL CHECK (tipo IN ('SALDO_INICIAL','INCOBRABLE')),
+                  monto INTEGER NOT NULL CHECK (monto > 0),
+                  motivo TEXT NOT NULL,
+                  estado TEXT NOT NULL DEFAULT 'COMPLETADO' CHECK (estado IN ('COMPLETADO','ANULADO')),
+                  motivo_anulacion TEXT NOT NULL DEFAULT '')""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS devoluciones (
+                  id INTEGER PRIMARY KEY,
+                  venta_id INTEGER NOT NULL REFERENCES ventas(id),
+                  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+                  fecha TEXT NOT NULL,
+                  monto INTEGER NOT NULL CHECK (monto > 0),
+                  motivo TEXT NOT NULL)""");
+            s.execute("""
+                CREATE TABLE IF NOT EXISTS detalle_devoluciones (
+                  id INTEGER PRIMARY KEY,
+                  devolucion_id INTEGER NOT NULL REFERENCES devoluciones(id),
+                  detalle_venta_id INTEGER NOT NULL REFERENCES detalle_ventas(id),
+                  producto_id INTEGER NOT NULL REFERENCES productos(id),
+                  cantidad INTEGER NOT NULL CHECK (cantidad > 0),
+                  precio INTEGER NOT NULL,
+                  costo INTEGER NOT NULL)""");
+            if (!existeColumna(s, "ventas", "cliente_id"))
+                s.execute("ALTER TABLE ventas ADD COLUMN cliente_id INTEGER REFERENCES clientes(id)");
         }
     }
 

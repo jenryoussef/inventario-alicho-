@@ -25,18 +25,32 @@ public class App {
                 ProductoService productos = new ProductoService(new SqliteProductoRepository(bd));
                 VentaService ventas = new VentaService(new SqliteVentaRepository(bd));
                 MovimientoService movimientos = new MovimientoService(new SqliteMovimientoRepository(bd));
+                ClienteService clientes = new ClienteService(new SqliteClienteRepository(bd));
+                AbonoService abonos = new AbonoService(new SqliteAbonoRepository(bd));
+                SqliteCorteRepository cortesRepo = new SqliteCorteRepository(bd);
+                CorteService corteService = new CorteService(cortesRepo);
+
                 JTabbedPane admin = new JTabbedPane();
                 admin.addTab("Productos", new PanelProductos(productos, movimientos));
                 admin.addTab("Ventas y ganancias", new PanelHistorial(
                         new HistorialService(new SqliteHistorialRepository(bd))));
                 admin.addTab("Entradas y mermas", new PanelMovimientos(productos, movimientos));
-                SqliteCorteRepository cortes = new SqliteCorteRepository(bd);
-                admin.addTab("Cortes de caja", new PanelCortes(new ReporteCorteService(cortes)));
+                admin.addTab("Fiados", new PanelFiados(clientes, abonos, corteService::hayAbierta, true));
+                admin.addTab("Cortes de caja", new PanelCortes(new ReporteCorteService(cortesRepo)));
+
+                PanelVentas pantallaVentas = new PanelVentas(productos, ventas, clientes);
+                PanelFiados fiadosVendedor = new PanelFiados(clientes, abonos, corteService::hayAbierta, false);
+                JTabbedPane tabsVendedor = new JTabbedPane();
+                tabsVendedor.addTab("Ventas", pantallaVentas);
+                tabsVendedor.addTab("Fiados", fiadosVendedor);
+
                 JPanel vendedor = new JPanel(new java.awt.BorderLayout());
-                PanelVentas pantallaVentas = new PanelVentas(productos, ventas);
-                vendedor.add(new PanelCaja(new CorteService(cortes), pantallaVentas::hayVentaPendiente,
-                        pantallaVentas::setCajaAbierta), java.awt.BorderLayout.NORTH);
-                vendedor.add(pantallaVentas, java.awt.BorderLayout.CENTER);
+                vendedor.add(new PanelCaja(corteService, pantallaVentas::hayVentaPendiente, abierta -> {
+                    pantallaVentas.setCajaAbierta(abierta);
+                    fiadosVendedor.setCajaAbierta(abierta);
+                }), java.awt.BorderLayout.NORTH);
+                vendedor.add(tabsVendedor, java.awt.BorderLayout.CENTER);
+
                 JPanel marco = new JPanel(new java.awt.BorderLayout());
                 marco.add(admin);
                 new VentanaPrincipal(auth, marco, vendedor).setVisible(true);

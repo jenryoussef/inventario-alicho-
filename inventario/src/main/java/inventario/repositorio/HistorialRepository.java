@@ -8,5 +8,7 @@ import java.util.List;
 public interface HistorialRepository {
     List<VentaResumen> ventas(LocalDate desde, LocalDate hasta);
     List<DetalleVenta> detalle(long folio);
+    long abonosPeriodo(LocalDate desde, LocalDate hasta);
+    long incobrablesPeriodo(LocalDate desde, LocalDate hasta);
     void anular(long folio, String motivo);
 }

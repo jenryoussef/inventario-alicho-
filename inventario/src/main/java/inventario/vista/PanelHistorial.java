@@ -10,22 +10,26 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 
 public class PanelHistorial extends JPanel {
     private final HistorialService servicio;
     private final JTextField desde = new JTextField(LocalDate.now().toString(), 10),
             hasta = new JTextField(LocalDate.now().toString(), 10);
-    private final JLabel resumen = new JLabel(" "), metodos = new JLabel(" ");
+    private final JLabel resumen = new JLabel(" "), ganancias = new JLabel(" "), metodos = new JLabel(" ");
     private final DefaultTableModel modelo = Vistas.modeloTipado(
-            new Class<?>[]{Long.class, String.class, String.class, String.class, Long.class, Long.class},
-            "Folio", "Fecha", "Método", "Estado", "Total", "Ganancia");
+            new Class<?>[]{Long.class, String.class, String.class, String.class,
+                    String.class, Long.class, Long.class},
+            "Folio", "Fecha", "Método", "Estado", "Cliente", "Total", "Ganancia");
     private final JTable tabla = new JTable(modelo);
     private List<VentaResumen> visibles = List.of();
 
     public PanelHistorial(HistorialService servicio) {
         super(new BorderLayout(8, 8));
         this.servicio = servicio;
+        setBorder(new EmptyBorder(6, 6, 6, 6));
+
         JButton consultar = new JButton("Consultar"), hoy = new JButton("Hoy"), semana = new JButton("7 días"),
                 mes = new JButton("Este mes"), detalle = new JButton("Ver detalle"),
                 anular = new JButton("Anular venta");
@@ -33,16 +37,19 @@ public class PanelHistorial extends JPanel {
         for (JComponent c : new JComponent[]{new JLabel("Desde:"), desde, new JLabel("Hasta:"), hasta,
                 consultar, hoy, semana, mes, detalle, anular})
             arriba.add(c);
-        JPanel abajo = new JPanel(new GridLayout(0, 1));
+        JPanel abajo = new JPanel(new GridLayout(0, 1, 0, 2));
+        resumen.setFont(resumen.getFont().deriveFont(Font.BOLD));
+        ganancias.setFont(ganancias.getFont().deriveFont(Font.BOLD));
         abajo.add(resumen);
+        abajo.add(ganancias);
         abajo.add(metodos);
         add(arriba, BorderLayout.NORTH);
         add(new JScrollPane(tabla), BorderLayout.CENTER);
         add(abajo, BorderLayout.SOUTH);
 
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        Vistas.configurarTabla(tabla, true, 75, 160, 110, 100, 110, 110);
-        Vistas.aplicarRender(tabla, Vistas.renderColumna(Set.of(4, 5), Set.of(0), null));
+        Vistas.configurarTabla(tabla, true, 70, 155, 110, 100, 180, 105, 105);
+        Vistas.aplicarRender(tabla, Vistas.renderColumna(Set.of(5, 6), Set.of(0), null));
         tabla.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2) verDetalle();
@@ -66,20 +73,37 @@ public class PanelHistorial extends JPanel {
 
     private void refrescar() {
         try {
-            visibles = servicio.ventas(Fechas.leer(desde.getText()), Fechas.leer(hasta.getText()));
+            LocalDate fDesde = Fechas.leer(desde.getText());
+            LocalDate fHasta = Fechas.leer(hasta.getText());
+            visibles = servicio.ventas(fDesde, fHasta);
             modelo.setRowCount(0);
             for (VentaResumen v : visibles)
                 modelo.addRow(new Object[]{v.folio(), v.fecha(), v.metodo(), v.estado(),
-                        v.total(), v.ganancia()});
+                        v.cliente(), v.total(), v.ganancia()});
+
+            long abonos = servicio.abonosPeriodo(fDesde, fHasta);
+            long incobrables = servicio.incobrablesPeriodo(fDesde, fHasta);
+            long cobradoVentas = servicio.cobradoVentas(visibles);
+            long cobradoTotal = cobradoVentas + abonos;
+            long fiadoNeto = servicio.vendidoFiado(visibles);
+            long gCobrada = servicio.gananciaCobrada(visibles);
+            long gFiados = servicio.gananciaFiados(visibles);
+
+            resumen.setText("Cobrado: " + Vistas.dinero(cobradoTotal)
+                    + " (Ventas: " + Vistas.dinero(cobradoVentas)
+                    + " + Abonos: " + Vistas.dinero(abonos) + ")"
+                    + "     Vendido fiado: " + Vistas.dinero(fiadoNeto)
+                    + "     Incobrables: " + Vistas.dinero(incobrables));
+            ganancias.setText("Ganancia cobrada: " + Vistas.dinero(gCobrada)
+                    + "     Ganancia en fiados: " + Vistas.dinero(gFiados));
+
             var totales = servicio.porMetodo(visibles);
-            long vendido = totales.values().stream().mapToLong(Long::longValue).sum();
-            resumen.setText("Vendido: " + PanelProductos.dinero(vendido)
-                    + "    Ganancia: " + PanelProductos.dinero(servicio.ganancia(visibles)));
             StringBuilder texto = new StringBuilder();
-            totales.forEach((m, t) -> texto.append(m).append(": ").append(PanelProductos.dinero(t)).append("    "));
+            totales.forEach((m, t) -> texto.append(m).append(": ").append(Vistas.dinero(t)).append("    "));
             metodos.setText(texto.toString());
         } catch (RuntimeException e) {
             resumen.setText(e.getMessage());
+            ganancias.setText(" ");
             metodos.setText(" ");
         }
     }
@@ -106,7 +130,9 @@ public class PanelHistorial extends JPanel {
             JScrollPane lista = new JScrollPane(tDetalle);
             lista.setPreferredSize(new Dimension(650, 250));
             JOptionPane.showMessageDialog(this, lista,
-                    "Folio " + v.folio() + " - " + v.fecha() + " - " + v.estado(), JOptionPane.PLAIN_MESSAGE);
+                    "Folio " + v.folio() + " - " + v.fecha() + " - " + v.estado()
+                            + (v.cliente().isEmpty() ? "" : " - Cliente: " + v.cliente()),
+                    JOptionPane.PLAIN_MESSAGE);
         } catch (RuntimeException e) {
             resumen.setText(e.getMessage());
         }

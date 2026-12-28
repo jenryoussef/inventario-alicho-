@@ -10,4 +10,15 @@ final class Sql {
             return p.executeUpdate();
         }
     }
+
+    static long ultimoId(Connection c) throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT last_insert_rowid()")) {
+            r.next();
+            return r.getLong(1);
+        }
+    }
+
+    static String dinero(long c) {
+        return String.format("%s%d,%02d", c < 0 ? "-" : "", Math.abs(c) / 100, Math.abs(c) % 100);
+    }
 }

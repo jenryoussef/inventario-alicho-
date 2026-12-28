@@ -68,7 +68,13 @@ public class VentaService {
     }
 
     public long cobrar(List<LineaVenta> carrito, String metodo) {
+        return cobrar(carrito, metodo, null);
+    }
+
+    public long cobrar(List<LineaVenta> carrito, String metodo, Long clienteId) {
         if (carrito.isEmpty()) throw new IllegalArgumentException("No hay productos en la venta");
-        return repo.registrar(List.copyOf(carrito), metodo);
+        if ("Fiado".equals(metodo) && clienteId == null)
+            throw new IllegalArgumentException("Seleccione un cliente para registrar el fiado");
+        return repo.registrar(List.copyOf(carrito), metodo, "Fiado".equals(metodo) ? clienteId : null);
     }
 }

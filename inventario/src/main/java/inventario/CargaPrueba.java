@@ -61,7 +61,8 @@ public class CargaPrueba {
     // private static void limpiar(BaseDatos bd) throws java.sql.SQLException {
     //     try (var c = bd.conectar(); var s = c.createStatement()) {
     //         c.setAutoCommit(false);
-    //         for (String tabla : new String[]{"movimientos", "detalle_ventas", "ventas",
+    //         for (String tabla : new String[]{"detalle_devoluciones", "devoluciones", "abonos",
+    //                 "ajustes_cuenta", "movimientos", "detalle_ventas", "ventas", "clientes",
     //                 "cortes_caja", "productos", "categorias"})
     //             s.executeUpdate("DELETE FROM " + tabla);
     //         c.commit();
